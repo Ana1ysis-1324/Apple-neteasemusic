@@ -1,0 +1,313 @@
+import 'dart:math';
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../app_scope.dart';
+import '../models.dart';
+import '../player/player_controller.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../widgets/mini_player.dart';
+
+class PlaylistPage extends StatefulWidget {
+  const PlaylistPage({
+    super.key,
+    required this.id,
+    this.initialName,
+    this.initialCover,
+  });
+
+  final int id;
+  final String? initialName;
+  final String? initialCover;
+
+  @override
+  State<PlaylistPage> createState() => _PlaylistPageState();
+}
+
+class _PlaylistPageState extends State<PlaylistPage> {
+  PlaylistDetail? _detail;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    final api = AppScope.of(context).api;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final d = await api.playlistDetail(widget.id);
+      if (!mounted) return;
+      setState(() {
+        _detail = d;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e is ApiException ? e.message : '加载失败，请检查网络后重试';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _detail;
+    if (d == null) {
+      return Scaffold(
+        backgroundColor: kBg,
+        appBar: AppBar(
+          title: Text(
+            widget.initialName ?? '歌单',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
+        ),
+        bottomNavigationBar: const MiniPlayer(safeBottom: true),
+        body: _loading
+            ? const AppLoading(label: '正在加载歌单…')
+            : EmptyView(
+                icon: Icons.cloud_off_rounded,
+                title: '歌单加载失败',
+                desc: _error,
+                action: AppButton(
+                  label: '重试',
+                  icon: Icons.refresh_rounded,
+                  onTap: _load,
+                ),
+              ),
+      );
+    }
+    final player = AppScope.of(context).player;
+    final pl = d.playlist;
+    final tracks = d.tracks;
+    return Scaffold(
+      backgroundColor: kBg,
+      bottomNavigationBar: const MiniPlayer(safeBottom: true),
+      body: ListenableBuilder(
+        listenable: player,
+        builder: (context, _) {
+          final curId = player.current?.id;
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                pinned: true,
+                backgroundColor: const Color(0xE6000000),
+                title: Text(
+                  pl.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(child: _header(context, pl, tracks, player)),
+              if (tracks.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyView(
+                    icon: Icons.music_off_rounded,
+                    title: '歌单里还没有歌曲',
+                  ),
+                )
+              else
+                SliverList.builder(
+                  itemCount: tracks.length,
+                  itemBuilder: (_, i) => SongTile(
+                    song: tracks[i],
+                    number: i + 1,
+                    showCover: false,
+                    showAlbum: true,
+                    isCurrent: tracks[i].id == curId,
+                    onTap: () => player.playQueue(tracks, start: i),
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 28)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _header(
+    BuildContext context,
+    Playlist pl,
+    List<Song> tracks,
+    PlayerController player,
+  ) {
+    final tags = pl.tags.where((t) => t.isNotEmpty).toList();
+    final subParts = <String>[
+      '${pl.trackCount > 0 ? pl.trackCount : tracks.length} 首歌曲',
+    ];
+    if (tags.isNotEmpty) subParts.add(tags.take(3).join(' / '));
+    return ClipRect(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (pl.cover.isNotEmpty)
+                  ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                    child: Transform.scale(
+                      scale: 1.3,
+                      child: NetImage(
+                        url: pl.cover,
+                        requestSize: 200,
+                        placeholderIconSize: 0,
+                      ),
+                    ),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xB3000000),
+                        Color(0xC8000000),
+                        Color(0xFF000000),
+                      ],
+                      stops: [0.0, 0.6, 1.0],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.5),
+                        blurRadius: 30,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: NetImage(
+                    url: pl.cover,
+                    width: 156,
+                    height: 156,
+                    radius: 12,
+                    requestSize: 500,
+                    placeholderIconSize: 40,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  pl.name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (pl.creatorAvatar.isNotEmpty) ...[
+                      ClipOval(
+                        child: NetImage(
+                          url: pl.creatorAvatar,
+                          width: 20,
+                          height: 20,
+                          requestSize: 60,
+                          placeholderIconSize: 10,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        pl.creatorName.isEmpty ? '网易云音乐' : pl.creatorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white70,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subParts.join(' · '),
+                  style: const TextStyle(fontSize: 12, color: kSub),
+                ),
+                if (pl.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    pl.description.trim(),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.white54,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppButton(
+                      label: '播放',
+                      icon: Icons.play_arrow_rounded,
+                      onTap: tracks.isEmpty
+                          ? null
+                          : () => player.playQueue(tracks),
+                    ),
+                    const SizedBox(width: 10),
+                    AppButton(
+                      label: '随机播放',
+                      icon: Icons.shuffle_rounded,
+                      primary: false,
+                      onTap: tracks.isEmpty
+                          ? null
+                          : () {
+                              if (!player.shuffle) player.toggleShuffle();
+                              player.playQueue(
+                                tracks,
+                                start: Random().nextInt(tracks.length),
+                              );
+                            },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

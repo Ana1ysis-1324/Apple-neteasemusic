@@ -1,0 +1,295 @@
+/// 播放器：队列、音源解析、播放模式、歌词同步
+library;
+
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+
+import '../api/netease_client.dart';
+import '../models.dart';
+import 'lyric.dart';
+
+enum RepeatMode { off, all, one }
+
+class PlayerController extends ChangeNotifier {
+  PlayerController(this.api) {
+    _subs.add(_player.playerStateStream.listen(_onPlayerState));
+    _subs.add(_player.positionStream.listen(_onPosition));
+    _subs.add(_player.durationStream.listen((d) {
+      duration = d ?? Duration.zero;
+      notifyListeners();
+    }));
+  }
+
+  final NetEaseClient api;
+  final AudioPlayer _player = AudioPlayer();
+  final List<StreamSubscription> _subs = [];
+
+  List<Song> queue = [];
+  int index = -1;
+  RepeatMode repeatMode = RepeatMode.all;
+  bool shuffle = false;
+  bool loadingTrack = false;
+  bool buffering = false;
+  bool playing = false;
+  Duration position = Duration.zero;
+  Duration duration = Duration.zero;
+  List<LyricLine> lyrics = [];
+  int lyricIndex = -1;
+  bool lyricLoading = false;
+  final Set<int> liked = {};
+  void Function(String message)? onToast;
+
+  int _loadToken = 0;
+  int _consecutiveFailures = 0;
+
+  Song? get current => (index >= 0 && index < queue.length) ? queue[index] : null;
+
+  bool isLiked(int id) => liked.contains(id);
+
+  /* ============================ 播放控制 ============================ */
+
+  Future<void> playQueue(List<Song> songs, {int start = 0}) async {
+    if (songs.isEmpty) return;
+    queue = List<Song>.of(songs);
+    index = start.clamp(0, queue.length - 1);
+    _consecutiveFailures = 0;
+    notifyListeners();
+    await _loadCurrent();
+  }
+
+  Future<void> _loadCurrent() async {
+    final song = current;
+    if (song == null) return;
+    final token = ++_loadToken;
+    loadingTrack = true;
+    playing = false;
+    buffering = false;
+    position = Duration.zero;
+    duration = Duration.zero;
+    lyrics = [];
+    lyricIndex = -1;
+    lyricLoading = true;
+    notifyListeners();
+
+    unawaited(_loadLyrics(song.id, token));
+
+    TrackSource? src;
+    try {
+      src = await api.resolveTrack(song.id);
+    } catch (_) {}
+    if (token != _loadToken) return;
+
+    if (src == null) {
+      loadingTrack = false;
+      notifyListeners();
+      _onPlaybackFailure(song, '《${song.name}》暂无可用音源');
+      return;
+    }
+
+    try {
+      await _player.stop();
+      await _player.setAudioSource(AudioSource.uri(
+        Uri.parse(src.url),
+        headers: {
+          if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+          'User-Agent': kUserAgent,
+        },
+      ));
+      if (token != _loadToken) return;
+      loadingTrack = false;
+      _consecutiveFailures = 0;
+      notifyListeners();
+      unawaited(_player.play());
+    } catch (_) {
+      if (token != _loadToken) return;
+      loadingTrack = false;
+      notifyListeners();
+      _onPlaybackFailure(song, '《${song.name}》播放失败');
+    }
+  }
+
+  void _onPlaybackFailure(Song song, String message) {
+    _consecutiveFailures++;
+    onToast?.call(message);
+    if (_consecutiveFailures >= 3 || queue.length <= 1) {
+      loadingTrack = false;
+      playing = false;
+      notifyListeners();
+      if (_consecutiveFailures >= 3) onToast?.call('连续多首无法播放，已停止');
+      return;
+    }
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (current?.id == song.id && !loadingTrack) {
+        _advance(1, auto: true);
+      }
+    });
+  }
+
+  Future<void> _loadLyrics(int songId, int token) async {
+    try {
+      final d = await api.lyric(songId);
+      if (token != _loadToken) return;
+      lyrics = parseLyric(d.lrc, tlyric: d.tlyric);
+      lyricIndex = _indexFor(position);
+    } catch (_) {
+      if (token != _loadToken) return;
+      lyrics = const [];
+      lyricIndex = -1;
+    }
+    lyricLoading = false;
+    if (token == _loadToken) notifyListeners();
+  }
+
+  int _indexFor(Duration pos) {
+    if (lyrics.isEmpty) return -1;
+    final ms = pos.inMilliseconds;
+    var lo = 0;
+    var hi = lyrics.length - 1;
+    var ans = -1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (lyrics[mid].time.inMilliseconds <= ms) {
+        ans = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return ans;
+  }
+
+  void _onPlayerState(PlayerState s) {
+    final wasPlaying = playing;
+    playing = s.playing && s.processingState != ProcessingState.completed;
+    buffering = s.processingState == ProcessingState.loading || s.processingState == ProcessingState.buffering;
+    if (s.processingState == ProcessingState.completed) {
+      _handleCompleted();
+    }
+    if (wasPlaying != playing || buffering) notifyListeners();
+  }
+
+  void _handleCompleted() {
+    if (queue.isEmpty) return;
+    if (repeatMode == RepeatMode.one) {
+      _player.seek(Duration.zero);
+      unawaited(_player.play());
+      return;
+    }
+    final hasNext = shuffle || repeatMode == RepeatMode.all || index < queue.length - 1;
+    if (hasNext) {
+      _advance(1, auto: true);
+    } else {
+      playing = false;
+      position = duration;
+      notifyListeners();
+    }
+  }
+
+  void _onPosition(Duration p) {
+    position = p;
+    final idx = _indexFor(p);
+    if (idx != lyricIndex) {
+      lyricIndex = idx;
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggle() async {
+    if (current == null || loadingTrack) return;
+    if (_player.playing) {
+      await _player.pause();
+    } else {
+      if (_player.processingState == ProcessingState.completed) {
+        await _player.seek(Duration.zero);
+      }
+      unawaited(_player.play());
+    }
+  }
+
+  Future<void> next() async {
+    if (queue.isEmpty) return;
+    _consecutiveFailures = 0;
+    _advance(1, auto: false);
+  }
+
+  Future<void> previous() async {
+    if (queue.isEmpty) return;
+    if (position > const Duration(seconds: 3)) {
+      await seek(Duration.zero);
+      return;
+    }
+    _consecutiveFailures = 0;
+    _advance(-1, auto: false);
+  }
+
+  void _advance(int delta, {required bool auto}) {
+    if (queue.isEmpty) return;
+    if (auto && _consecutiveFailures >= 3) {
+      loadingTrack = false;
+      playing = false;
+      notifyListeners();
+      return;
+    }
+    int nextIndex;
+    if (shuffle && queue.length > 1) {
+      final rnd = Random();
+      do {
+        nextIndex = rnd.nextInt(queue.length);
+      } while (nextIndex == index);
+    } else {
+      nextIndex = (index + delta + queue.length) % queue.length;
+    }
+    index = nextIndex;
+    notifyListeners();
+    unawaited(_loadCurrent());
+  }
+
+  Future<void> seek(Duration d) async {
+    position = d;
+    lyricIndex = _indexFor(d);
+    notifyListeners();
+    try {
+      await _player.seek(d);
+    } catch (_) {}
+  }
+
+  void cycleRepeatMode() {
+    repeatMode = RepeatMode.values[(repeatMode.index + 1) % RepeatMode.values.length];
+    notifyListeners();
+  }
+
+  void toggleShuffle() {
+    shuffle = !shuffle;
+    notifyListeners();
+  }
+
+  Future<void> toggleLike() async {
+    final s = current;
+    if (s == null) return;
+    final target = !liked.contains(s.id);
+    try {
+      await api.likeSong(s.id, target);
+      if (target) {
+        liked.add(s.id);
+      } else {
+        liked.remove(s.id);
+      }
+      notifyListeners();
+      onToast?.call(target ? '已添加到「喜欢的音乐」' : '已取消喜欢');
+    } catch (e) {
+      onToast?.call(e is ApiException ? e.message : '操作失败，请先登录');
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _player.dispose();
+    super.dispose();
+  }
+}

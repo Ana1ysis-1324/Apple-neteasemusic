@@ -1,0 +1,1027 @@
+/// 网易云音乐客户端：登录态、请求队列、风控退避、各业务接口
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart' show md5;
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models.dart';
+import 'crypto.dart';
+
+const kUserAgent =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
+const kDefaultResolver = 'https://api.injahow.cn/meting/?server=netease&type=url&id={id}';
+
+final RegExp _keepCookie = RegExp(
+  r'^(MUSIC_U|__csrf|MUSIC_A|NMTID|__remember_me|_ntes_nuid|_ntes_nnid|WNMCID|JSESSIONID-WYYY|MUSIC_SNS|P_INFO)$',
+);
+
+class NetEaseClient extends ChangeNotifier {
+  NetEaseClient(this._prefs) {
+    _restore();
+  }
+
+  final SharedPreferences _prefs;
+  final http.Client _http = http.Client();
+  final Map<String, String> _cookie = {};
+  Profile? _profile;
+  bool _fallback = true;
+  String _resolverUrl = kDefaultResolver;
+
+  Profile? get profile => _profile;
+  bool get fallbackEnabled => _fallback;
+  String get resolverUrl => _resolverUrl;
+  bool get isLoggedIn => (_cookie['MUSIC_U']?.length ?? 0) > 20;
+
+  /* ============================ 持久化 ============================ */
+
+  void _restore() {
+    try {
+      final c = _prefs.getString('cookie_jar');
+      if (c != null && c.isNotEmpty) {
+        final m = jsonDecode(c);
+        if (m is Map) {
+          m.forEach((k, v) => _cookie[k.toString()] = v.toString());
+        }
+      }
+      final p = _prefs.getString('profile');
+      if (p != null && p.isNotEmpty) {
+        _profile = Profile.fromJson(Map<String, dynamic>.from(jsonDecode(p) as Map));
+      }
+      _fallback = _prefs.getBool('fallback_enabled') ?? true;
+      final r = _prefs.getString('resolver_url');
+      if (r != null) _resolverUrl = r;
+    } catch (_) {}
+  }
+
+  void _saveSession() {
+    try {
+      if (_cookie.isEmpty) {
+        _prefs.remove('cookie_jar');
+      } else {
+        _prefs.setString('cookie_jar', jsonEncode(_cookie));
+      }
+      if (_profile == null) {
+        _prefs.remove('profile');
+      } else {
+        _prefs.setString('profile', jsonEncode(_profile!.toJson()));
+      }
+    } catch (_) {}
+  }
+
+  /* ============================ HTTP 基础 ============================ */
+
+  String _cookieHeader() {
+    if (!isLoggedIn) return '';
+    return _cookie.entries
+        .where((e) => _keepCookie.hasMatch(e.key))
+        .map((e) => '${e.key}=${e.value}')
+        .join('; ');
+  }
+
+  void _absorbCookies(http.Response res) {
+    List<String> lines = const [];
+    try {
+      lines = res.headersSplitValues['set-cookie'] ?? const [];
+    } catch (_) {}
+    if (lines.isEmpty) return;
+    var changed = false;
+    for (final line in lines) {
+      final first = line.split(';').first;
+      final idx = first.indexOf('=');
+      if (idx <= 0) continue;
+      final name = first.substring(0, idx).trim();
+      final value = first.substring(idx + 1).trim();
+      if (!_keepCookie.hasMatch(name)) continue;
+      if (value.isEmpty || RegExp(r'^(deleted|expired)$', caseSensitive: false).hasMatch(value)) {
+        if (_cookie.remove(name) != null) changed = true;
+      } else if (_cookie[name] != value) {
+        _cookie[name] = value;
+        changed = true;
+      }
+    }
+    if (changed) _saveSession();
+  }
+
+  void _absorbCookieString(String raw) {
+    for (final part in raw.split(RegExp(r';\s*'))) {
+      final idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      final k = part.substring(0, idx).trim();
+      final v = part.substring(idx + 1).trim();
+      if (_keepCookie.hasMatch(k) && v.isNotEmpty) _cookie[k] = v;
+    }
+  }
+
+  Uri _buildUri(String path, Map<String, dynamic>? params) {
+    final base = 'https://music.163.com$path';
+    if (params == null || params.isEmpty) return Uri.parse(base);
+    final q = params.entries
+        .where((e) => e.value != null)
+        .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value.toString())}')
+        .join('&');
+    return Uri.parse(q.isEmpty ? base : '$base?$q');
+  }
+
+  String _formEncode(Map<String, String> data) =>
+      data.entries.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&');
+
+  Map<String, dynamic> _decode(http.Response res) {
+    try {
+      final body = utf8.decode(res.bodyBytes);
+      final j = jsonDecode(body);
+      if (j is Map) return Map<String, dynamic>.from(j);
+      return {'code': -1, 'message': '响应格式异常'};
+    } catch (_) {
+      return {'code': -1, 'message': '非 JSON 响应 (HTTP ${res.statusCode})'};
+    }
+  }
+
+  Map<String, String> _headers({bool form = false}) => {
+        if (form) 'Content-Type': 'application/x-www-form-urlencoded',
+        'Referer': 'https://music.163.com/',
+        if (form) 'Origin': 'https://music.163.com',
+        'User-Agent': kUserAgent,
+        if (isLoggedIn) 'Cookie': _cookieHeader(),
+      };
+
+  Future<http.Response> _sendGet(Uri uri, {Map<String, String>? extra}) =>
+      _http.get(uri, headers: {..._headers(), ...?extra}).timeout(const Duration(seconds: 15));
+
+  Future<http.Response> _sendPost(Uri uri, String body, {Map<String, String>? extra}) =>
+      _http.post(uri, headers: {..._headers(form: true), ...?extra}, body: body).timeout(const Duration(seconds: 15));
+
+  /* ---- 串行队列：网易云对并发请求较敏感 ---- */
+
+  Future<void> _tail = Future.value();
+  DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const int _queueGapMs = 220;
+
+  Future<T> _queued<T>(Future<T> Function() fn, {int? gap}) {
+    final prev = _tail;
+    final result = prev.then((_) async {
+      final g = gap ?? _queueGapMs;
+      final elapsed = DateTime.now().difference(_lastAt).inMilliseconds;
+      if (elapsed < g) {
+        await Future.delayed(Duration(milliseconds: g - elapsed));
+      }
+      try {
+        return await fn();
+      } finally {
+        _lastAt = DateTime.now();
+      }
+    });
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  bool _isBlocked(Map<String, dynamic> j) {
+    final code = (j['code'] as num?)?.toInt();
+    return code == -462 || code == -405;
+  }
+
+  Future<Map<String, dynamic>> _withRetry(Future<Map<String, dynamic>> Function() fn) {
+    return _queued(() async {
+      final first = await fn();
+      if (_isBlocked(first)) {
+        await Future.delayed(const Duration(milliseconds: 900));
+        final second = await fn();
+        if (!_isBlocked(second)) return second;
+      }
+      return first;
+    });
+  }
+
+  /* ============================ 三种请求通道 ============================ */
+
+  Future<Map<String, dynamic>> _publicGetOnce(String path, Map<String, dynamic>? params) async {
+    final res = await _sendGet(_buildUri(path, params));
+    _absorbCookies(res);
+    return _decode(res);
+  }
+
+  Future<Map<String, dynamic>> _publicPostOnce(String path, Map<String, dynamic> data) async {
+    final form = <String, String>{};
+    data.forEach((k, v) {
+      if (v != null) form[k] = v.toString();
+    });
+    final res = await _sendPost(Uri.parse('https://music.163.com$path'), _formEncode(form));
+    _absorbCookies(res);
+    return _decode(res);
+  }
+
+  Future<Map<String, dynamic>> _weapiOnce(String uri, Map<String, dynamic> data) async {
+    final path = uri.startsWith('/api/') ? uri.replaceFirst('/api/', '/weapi/') : uri;
+    final payload = <String, dynamic>{...data, 'csrf_token': _cookie['__csrf'] ?? ''};
+    final enc = weapiEncrypt(payload);
+    final res = await _sendPost(Uri.parse('https://music.163.com$path'), _formEncode(enc));
+    _absorbCookies(res);
+    return _decode(res);
+  }
+
+  Future<Map<String, dynamic>> _eapiOnce(String uri, Map<String, dynamic> data) async {
+    final apiPath = uri.startsWith('/api/') ? uri : '/api/${uri.replaceFirst(RegExp(r'^/+'), '')}';
+    final enc = eapiEncrypt(apiPath, data);
+    final hostPath = apiPath.replaceFirst('/api/', '/eapi/');
+    final res = await _sendPost(Uri.parse('https://music.163.com$hostPath'), _formEncode(enc));
+    _absorbCookies(res);
+    return _decode(res);
+  }
+
+  Future<Map<String, dynamic>> publicGet(String path, [Map<String, dynamic>? params]) =>
+      _withRetry(() => _publicGetOnce(path, params));
+
+  Future<Map<String, dynamic>> publicPost(String path, [Map<String, dynamic>? data]) =>
+      _withRetry(() => _publicPostOnce(path, data ?? {}));
+
+  Future<Map<String, dynamic>> weapiRequest(String uri, [Map<String, dynamic>? data]) =>
+      _queued(() => _weapiOnce(uri, data ?? {}));
+
+  Future<Map<String, dynamic>> eapiRequest(String uri, [Map<String, dynamic>? data]) =>
+      _withRetry(() => _eapiOnce(uri, data ?? {}));
+
+  /// 明文接口优先，失败或结果不完整时回退 eapi 通道
+  Future<Map<String, dynamic>> smartGet(
+    String plainPath,
+    Map<String, dynamic> params,
+    bool Function(Map<String, dynamic>) isValid, {
+    String? eapiPath,
+  }) async {
+    Map<String, dynamic>? j;
+    try {
+      j = await publicGet(plainPath, params);
+    } catch (_) {}
+    if (j != null && isValid(j)) return j;
+    try {
+      final e = await eapiRequest(eapiPath ?? plainPath, params);
+      if (isValid(e)) return e;
+    } catch (_) {}
+    return j ?? {'code': -1};
+  }
+
+  /// 匿名设备注册（可选，仅用于提升未登录时的接口可用性）
+  Future<void> ensureAnonymousCookie() async {
+    if (_cookie.isNotEmpty) return;
+    try {
+      final rnd = Random.secure();
+      final deviceId = List.generate(16, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      final username = base64.encode(utf8.encode('$deviceId ${cloudMusicEncodeId(deviceId)}'));
+      final j = await eapiRequest('/api/register/anonimous', {'username': username});
+      if (j['code'] == 200) _saveSession();
+    } catch (_) {}
+  }
+
+  /* ============================ 内存缓存 ============================ */
+
+  final Map<String, _MemEntry> _mem = {};
+  final Map<int, _CachedTrack> _urlCache = {};
+
+  Future<T> _memo<T>(String key, Duration ttl, Future<T> Function() fn) async {
+    final hit = _mem[key];
+    if (hit != null && hit.expires.isAfter(DateTime.now())) return hit.value as T;
+    final v = await fn();
+    _mem[key] = _MemEntry(v, DateTime.now().add(ttl));
+    if (_mem.length > 150) _mem.remove(_mem.keys.first);
+    return v;
+  }
+
+  void clearCaches() {
+    _mem.clear();
+    _urlCache.clear();
+  }
+
+  /* ============================ 账号 / 登录 ============================ */
+
+  Future<Profile?> refreshProfile({bool notify = true}) async {
+    if (!isLoggedIn) {
+      _profile = null;
+      return null;
+    }
+    try {
+      var j = await publicGet('/api/nuser/account/get', {'timestamp': DateTime.now().millisecondsSinceEpoch});
+      if (j['profile'] == null && !j.containsKey('account') && j['code'] != 301) {
+        // 明文接口被风控时尝试 eapi 通道，避免误判登录失效
+        try {
+          final e = await eapiRequest('/api/nuser/account/get', {});
+          if (e['profile'] != null || e.containsKey('account') || e['code'] == 200) j = e;
+        } catch (_) {}
+      }
+      if (j['profile'] is Map) {
+        _profile = Profile.fromJson(Map<String, dynamic>.from(j['profile'] as Map));
+        _saveSession();
+        if (notify) notifyListeners();
+        return _profile;
+      }
+      if ((j.containsKey('account') && j['account'] == null) || j['code'] == 301) {
+        _cookie.remove('MUSIC_U');
+        _profile = null;
+        _saveSession();
+        clearCaches();
+        if (notify) notifyListeners();
+        return null;
+      }
+    } catch (_) {}
+    return _profile;
+  }
+
+  Future<void> loginWithCookie(String cookieStr) async {
+    final clean = cookieStr.trim();
+    if (clean.isEmpty) throw const ApiException('Cookie 不能为空');
+    final jar = <String, String>{};
+    for (final part in clean.split(RegExp(r';\s*'))) {
+      final idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      jar[part.substring(0, idx).trim()] = part.substring(idx + 1).trim();
+    }
+    if ((jar['MUSIC_U'] ?? '').isEmpty) {
+      throw const ApiException('Cookie 中缺少 MUSIC_U，请确认已登录网易云音乐网页版');
+    }
+    final backupCookie = Map<String, String>.from(_cookie);
+    final backupProfile = _profile;
+    _cookie
+      ..clear()
+      ..addAll(jar);
+    _profile = null;
+    final p = await refreshProfile(notify: false);
+    if (p == null) {
+      _cookie
+        ..clear()
+        ..addAll(backupCookie);
+      _profile = backupProfile;
+      _saveSession();
+      throw const ApiException('Cookie 无效或已过期');
+    }
+    _saveSession();
+    clearCaches();
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    if (isLoggedIn) {
+      try {
+        await weapiRequest('/weapi/logout', {});
+      } catch (_) {}
+    }
+    _cookie.clear();
+    _profile = null;
+    _prefs.remove('cookie_jar');
+    _prefs.remove('profile');
+    clearCaches();
+    notifyListeners();
+  }
+
+  Future<QrKey> qrKey() async {
+    final params = {'type': 1, 'timestamp': DateTime.now().millisecondsSinceEpoch};
+    Map<String, dynamic> j = {'code': -1};
+    try {
+      j = await publicGet('/api/login/qrcode/unikey', params);
+    } catch (_) {}
+    if (j['code'] != 200 || j['unikey'] == null) {
+      try {
+        final e = await eapiRequest('/api/login/qrcode/unikey', {'type': 1, 'timestamp': params['timestamp']});
+        if (e['code'] == 200 && e['unikey'] != null) j = e;
+      } catch (_) {}
+    }
+    if (j['code'] != 200 || j['unikey'] == null) {
+      throw ApiException((j['message'] ?? '获取登录二维码失败').toString());
+    }
+    final key = j['unikey'].toString();
+    return QrKey(key: key, url: 'https://music.163.com/login?codekey=${Uri.encodeComponent(key)}');
+  }
+
+  Future<QrState> qrCheck(String key) async {
+    const validCodes = {800, 801, 802, 803, 8821};
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final params = {'type': 1, 'key': key, 'timestamp': ts};
+    Map<String, dynamic>? j;
+    try {
+      final r = await publicGet('/api/login/qrcode/client/login', params);
+      if (validCodes.contains((r['code'] as num?)?.toInt())) j = r;
+    } catch (_) {}
+    if (j == null) {
+      try {
+        final e = await eapiRequest('/api/login/qrcode/client/login', params);
+        if (validCodes.contains((e['code'] as num?)?.toInt())) j = e;
+      } catch (_) {}
+    }
+    final res = j ?? <String, dynamic>{'code': -1};
+    final code = (res['code'] as num?)?.toInt() ?? 800;
+    if (code == 803) {
+      if (!isLoggedIn && res['cookie'] is String) {
+        _absorbCookieString(res['cookie'] as String);
+      }
+      if (isLoggedIn) {
+        clearCaches();
+        await refreshProfile();
+      }
+      notifyListeners();
+      return QrState(code: 803, message: '登录成功', profile: _profile);
+    }
+    return QrState(code: code, message: (res['message'] ?? '').toString());
+  }
+
+  /* ---------------------------- 手机号登录 ---------------------------- */
+
+  static final RegExp _phoneRe = RegExp(r'^1[3-9]\d{9}$');
+
+  String _normalizePhone(String raw) => raw.replaceAll(RegExp(r'[\s-]'), '');
+
+  String _errorMessage(Map<String, dynamic>? j, String fallback) {
+    final m = (j?['message'] ?? j?['msg'] ?? '').toString().trim();
+    return m.isEmpty ? fallback : m;
+  }
+
+  /// 发送登录短信验证码
+  Future<void> sendLoginCaptcha(String phone, {String countryCode = '86'}) async {
+    final p = _normalizePhone(phone);
+    if (countryCode == '86' && !_phoneRe.hasMatch(p)) {
+      throw const ApiException('请输入正确的 11 位手机号');
+    }
+    if (p.length < 5) throw const ApiException('请输入正确的手机号');
+    final data = <String, dynamic>{'cellphone': p, 'ctcode': countryCode};
+    Map<String, dynamic>? ok;
+    Map<String, dynamic>? last;
+    final attempts = <Future<Map<String, dynamic>> Function()>[
+      () => eapiRequest('/api/sms/captcha/sent', data),
+      () => weapiRequest('/weapi/sms/captcha/sent', data),
+    ];
+    for (final fn in attempts) {
+      try {
+        final r = await fn();
+        final code = (r['code'] as num?)?.toInt();
+        if (code == 200) {
+          ok = r;
+          break;
+        }
+        // 优先保留带有明确业务提示（非风控/非空）的响应
+        if (last == null || (_isBlocked(last) && !_isBlocked(r))) last = r;
+      } catch (_) {}
+    }
+    if (ok != null) return;
+    throw ApiException(_errorMessage(last, '验证码发送失败，请稍后重试'));
+  }
+
+  /// 手机号登录：传入短信验证码，或传入密码（二选一）
+  Future<void> loginWithCellphone(
+    String phone, {
+    String captcha = '',
+    String password = '',
+    String countryCode = '86',
+  }) async {
+    final p = _normalizePhone(phone);
+    if (countryCode == '86' && !_phoneRe.hasMatch(p)) {
+      throw const ApiException('请输入正确的 11 位手机号');
+    }
+    final code = captcha.trim();
+    final pwd = password;
+    if (code.isEmpty && pwd.isEmpty) {
+      throw const ApiException('请输入短信验证码或密码');
+    }
+    final data = <String, dynamic>{
+      'phone': p,
+      'countrycode': countryCode,
+      'rememberLogin': true,
+      if (code.isNotEmpty) 'captcha': code,
+      if (code.isEmpty) 'password': md5.convert(utf8.encode(pwd)).toString(),
+    };
+    Map<String, dynamic>? success;
+    Map<String, dynamic>? last;
+    final attempts = <Future<Map<String, dynamic>> Function()>[
+      () => eapiRequest('/api/login/cellphone', data),
+      () => weapiRequest('/weapi/login/cellphone', data),
+    ];
+    for (final fn in attempts) {
+      try {
+        final r = await fn();
+        if (r['cookie'] is String) _absorbCookieString(r['cookie'] as String);
+        final c = (r['code'] as num?)?.toInt();
+        if (c == 200) {
+          success = r;
+          break;
+        }
+        if (last == null || (_isBlocked(last) && !_isBlocked(r))) last = r;
+      } catch (_) {}
+    }
+    if (success == null && !isLoggedIn) {
+      if ((last?['code'] as num?)?.toInt() == 8821) {
+        throw const ApiException('该账号触发了网易云安全验证（8821），短信验证码或密码无法直接登录，请改用「网页登录」在官方页面完成登录');
+      }
+      throw ApiException(_errorMessage(last, '登录失败，请检查手机号、验证码或密码'));
+    }
+    if (!isLoggedIn) {
+      throw const ApiException('登录成功但未获取到登录态，请重试或使用 Cookie 登录');
+    }
+    clearCaches();
+    await refreshProfile();
+    notifyListeners();
+  }
+
+  /* ============================ 业务接口 ============================ */
+
+  /// 首页聚合数据（客户端串行拉取，单项失败不影响整体）
+  Future<HomeData> loadHome() async {
+    final errors = <String>[];
+    List<Playlist> rec = [];
+    List<Song> ns = [];
+    List<Playlist> top = [];
+    List<Song> daily = [];
+    try {
+      rec = await recommendPlaylists(limit: 12);
+    } catch (e) {
+      errors.add(e is ApiException ? e.message : e.toString());
+    }
+    try {
+      ns = await newSongs(limit: 20);
+    } catch (e) {
+      errors.add(e is ApiException ? e.message : e.toString());
+    }
+    try {
+      top = (await toplist()).take(8).toList();
+    } catch (e) {
+      errors.add(e is ApiException ? e.message : e.toString());
+    }
+    if (isLoggedIn) {
+      try {
+        daily = await recommendSongs();
+      } catch (_) {}
+    }
+    if (rec.isEmpty && ns.isEmpty && top.isEmpty) {
+      throw ApiException(errors.isNotEmpty ? errors.first : '加载失败，请稍后重试');
+    }
+    return HomeData(recommend: rec, newSongs: ns, toplist: top, daily: daily);
+  }
+
+  Future<SearchSongsResult> searchSongs(String keyword, {int limit = 30, int offset = 0}) async {
+    final kw = keyword.trim();
+    if (kw.isEmpty) return const SearchSongsResult(count: 0, songs: []);
+    bool hasSongs(Map<String, dynamic> j) =>
+        j['result'] is Map && (j['result'] as Map)['songs'] is List;
+    final j = await smartGet(
+      '/api/search/get',
+      {'s': kw, 'type': 1, 'limit': limit, 'offset': offset},
+      hasSongs,
+      eapiPath: '/api/cloudsearch/pc',
+    );
+    var r = j['result'] is Map ? Map<String, dynamic>.from(j['result'] as Map) : <String, dynamic>{};
+    if (!hasSongs(j)) {
+      try {
+        final w = await weapiRequest('/weapi/cloudsearch/get/web', {
+          's': kw,
+          'type': 1,
+          'limit': limit,
+          'offset': offset,
+          'total': true,
+        });
+        if (w['result'] is Map) r = Map<String, dynamic>.from(w['result'] as Map);
+      } catch (_) {}
+    }
+    final rawList = r['songs'];
+    final songs = <Song>[
+      if (rawList is List)
+        ...rawList.whereType<Map>().map((e) => Song.fromJson(Map<String, dynamic>.from(e))).where((s) => s.id > 0),
+    ];
+    if (songs.isEmpty && !hasSongs(j) && j['result'] == null && rawList == null) {
+      throw const ApiException('搜索服务暂时受限，请稍后重试');
+    }
+    // 明文搜索接口返回的旧结构不带封面，用歌曲详情接口批量补齐
+    if (songs.any((s) => s.album.picUrl.isEmpty)) {
+      try {
+        final det = await songDetail(songs.map((s) => s.id).toList());
+        final map = {for (final d in det) d.id: d};
+        for (var i = 0; i < songs.length; i++) {
+          final d = map[songs[i].id];
+          if (d != null && d.album.picUrl.isNotEmpty && songs[i].album.picUrl.isEmpty) {
+            songs[i] = songs[i].withAlbum(AlbumRef(
+              id: d.album.id != 0 ? d.album.id : songs[i].album.id,
+              name: d.album.name.isNotEmpty ? d.album.name : songs[i].album.name,
+              picUrl: d.album.picUrl,
+            ));
+          }
+        }
+      } catch (_) {}
+    }
+    return SearchSongsResult(count: (r['songCount'] as num?)?.toInt() ?? songs.length, songs: songs);
+  }
+
+  Future<SearchPlaylistsResult> searchPlaylists(String keyword, {int limit = 12, int offset = 0}) async {
+    final kw = keyword.trim();
+    if (kw.isEmpty) return const SearchPlaylistsResult(count: 0, playlists: []);
+    bool hasPlaylists(Map<String, dynamic> j) =>
+        j['result'] is Map && (j['result'] as Map)['playlists'] is List;
+    final j = await smartGet(
+      '/api/search/get',
+      {'s': kw, 'type': 1000, 'limit': limit, 'offset': offset},
+      hasPlaylists,
+      eapiPath: '/api/cloudsearch/pc',
+    );
+    var r = j['result'] is Map ? Map<String, dynamic>.from(j['result'] as Map) : <String, dynamic>{};
+    if (!hasPlaylists(j)) {
+      try {
+        final w = await weapiRequest('/weapi/cloudsearch/get/web', {
+          's': kw,
+          'type': 1000,
+          'limit': limit,
+          'offset': offset,
+          'total': true,
+        });
+        if (w['result'] is Map) r = Map<String, dynamic>.from(w['result'] as Map);
+      } catch (_) {}
+    }
+    final rawList = r['playlists'];
+    final playlists = <Playlist>[
+      if (rawList is List)
+        ...rawList.whereType<Map>().map((e) => Playlist.fromJson(Map<String, dynamic>.from(e))).where((p) => p.id > 0),
+    ];
+    if (playlists.isEmpty && !hasPlaylists(j) && j['result'] == null && rawList == null) {
+      throw const ApiException('歌单搜索暂时受限，请稍后重试');
+    }
+    return SearchPlaylistsResult(count: (r['playlistCount'] as num?)?.toInt() ?? playlists.length, playlists: playlists);
+  }
+
+  Future<PlaylistDetail> playlistDetail(int id) {
+    return _memo('playlist:$id', const Duration(minutes: 15), () async {
+      final params = {'id': id, 'n': 1000, 's': 8};
+      Map<String, dynamic>? j;
+      try {
+        j = await publicGet('/api/v6/playlist/detail', params);
+      } catch (_) {}
+      if (j == null || j['playlist'] is! Map) {
+        try {
+          final e = await eapiRequest('/api/v6/playlist/detail', params);
+          if (e['playlist'] is Map) j = e;
+        } catch (_) {}
+      }
+      if (j == null || j['playlist'] is! Map) {
+        try {
+          final w = await weapiRequest('/weapi/v6/playlist/detail', params);
+          if (w['playlist'] is Map) j = w;
+        } catch (_) {}
+      }
+      final plRaw = j?['playlist'];
+      if (plRaw is! Map) throw ApiException((j?['message'] ?? '歌单不存在或已被删除').toString());
+      final p = Map<String, dynamic>.from(plRaw);
+      final tracks = <Song>[
+        if (p['tracks'] is List)
+          ...(p['tracks'] as List)
+              .whereType<Map>()
+              .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+              .where((s) => s.id > 0),
+      ];
+      var pl = Playlist.fromJson(p);
+      final c = p['creator'];
+      pl = pl.copyWith(
+        trackCount: (p['trackCount'] as num?)?.toInt() ?? tracks.length,
+        tags: p['tags'] is List ? (p['tags'] as List).map((e) => e.toString()).toList() : pl.tags,
+        creatorId: c is Map ? (c['userId'] as num?)?.toInt() ?? pl.creatorId : pl.creatorId,
+        creatorName: c is Map ? (c['nickname'] ?? pl.creatorName).toString() : pl.creatorName,
+        creatorAvatar: c is Map ? fixPic((c['avatarUrl'] ?? '').toString()) : pl.creatorAvatar,
+      );
+      return PlaylistDetail(playlist: pl, tracks: tracks);
+    });
+  }
+
+  Future<List<Playlist>> toplist() {
+    return _memo('toplist', const Duration(minutes: 10), () async {
+      final j = await smartGet(
+        '/api/toplist',
+        {},
+        (x) => x['list'] is List && (x['list'] as List).isNotEmpty,
+      );
+      final raw = j['list'];
+      if (raw is! List) throw const ApiException('获取排行榜失败');
+      final list = <Playlist>[];
+      for (final item in raw.whereType<Map>()) {
+        final p = Map<String, dynamic>.from(item);
+        final base = Playlist.fromJson(p, isChart: true);
+        final tc = (p['trackCount'] as num?)?.toInt() ?? (p['tracks'] is List ? (p['tracks'] as List).length : 0);
+        list.add(base.copyWith(
+          trackCount: tc,
+          updateFrequency: (p['updateFrequency'] ?? p['description'] ?? '').toString(),
+        ));
+      }
+      return list.where((p) => p.id > 0).toList();
+    });
+  }
+
+  Future<List<Playlist>> recommendPlaylists({int limit = 12}) {
+    return _memo('rec:pl:$limit', const Duration(minutes: 5), () async {
+      final j = await smartGet(
+        '/api/personalized/playlist',
+        {'limit': limit},
+        (x) => x['result'] is List,
+      );
+      final raw = j['result'];
+      if (raw is! List) return <Playlist>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => Playlist.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => p.id > 0)
+          .toList();
+    });
+  }
+
+  Future<List<Song>> recommendSongs() async {
+    if (!isLoggedIn) return [];
+    final j = await smartGet(
+      '/api/v1/discovery/recommend/songs',
+      {'timestamp': DateTime.now().millisecondsSinceEpoch},
+      (x) => (x['data'] is Map && (x['data'] as Map)['dailySongs'] is List) || x['recommend'] is List,
+    );
+    List raw = const [];
+    if (j['data'] is Map && (j['data'] as Map)['dailySongs'] is List) {
+      raw = (j['data'] as Map)['dailySongs'] as List;
+    } else if (j['recommend'] is List) {
+      raw = j['recommend'] as List;
+    }
+    return raw
+        .whereType<Map>()
+        .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+        .where((s) => s.id > 0)
+        .toList();
+  }
+
+  Future<List<Song>> newSongs({int limit = 30}) {
+    return _memo('new:$limit', const Duration(minutes: 10), () async {
+      final j = await smartGet(
+        '/api/v1/discovery/new/songs',
+        {'areaId': 0, 'limit': limit},
+        (x) => x['data'] is List,
+      );
+      final raw = j['data'];
+      if (raw is! List) return <Song>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+          .where((s) => s.id > 0)
+          .take(limit)
+          .toList();
+    });
+  }
+
+  Future<AlbumDetail> albumDetail(int id) {
+    return _memo('album:$id', const Duration(minutes: 30), () async {
+      final j = await smartGet('/api/v1/album/$id', {}, (x) => x['album'] is Map);
+      if (j['album'] is! Map) throw ApiException((j['message'] ?? '专辑不存在').toString());
+      final a = Map<String, dynamic>.from(j['album'] as Map);
+      return AlbumDetail(
+        id: (a['id'] as num?)?.toInt() ?? id,
+        name: (a['name'] ?? '').toString(),
+        cover: fixPic((a['picUrl'] ?? a['blurPicUrl'] ?? '').toString()),
+        publishTime: (a['publishTime'] as num?)?.toInt() ?? 0,
+        description: (a['description'] ?? '').toString(),
+        artistName: a['artist'] is Map ? (a['artist']['name'] ?? '').toString() : '',
+        songs: <Song>[
+          if (j['songs'] is List)
+            ...(j['songs'] as List)
+                .whereType<Map>()
+                .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+                .where((s) => s.id > 0),
+        ],
+      );
+    });
+  }
+
+  Future<List<Song>> songDetail(List<int> ids) async {
+    if (ids.isEmpty) return [];
+    final j = await smartGet(
+      '/api/v3/song/detail',
+      {'c': jsonEncode(ids.map((id) => {'id': id}).toList())},
+      (x) => x['songs'] is List,
+    );
+    final raw = j['songs'];
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+        .where((s) => s.id > 0)
+        .toList();
+  }
+
+  Future<LyricData> lyric(int id) {
+    return _memo('lyric:$id', const Duration(hours: 2), () async {
+      final j = await smartGet(
+        '/api/song/lyric',
+        {'id': id, 'lv': -1, 'kv': -1, 'tv': -1},
+        (x) => x.containsKey('lrc'),
+      );
+      final lrc = j['lrc'] is Map ? (j['lrc']['lyric'] ?? '').toString() : '';
+      final tlrc = j['tlyric'] is Map ? (j['tlyric']['lyric'] ?? '').toString() : '';
+      return LyricData(lrc: lrc, tlyric: tlrc);
+    });
+  }
+
+  Future<List<Playlist>> userPlaylist(int uid) {
+    return _memo('userpl:$uid', const Duration(minutes: 2), () async {
+      final j = await smartGet(
+        '/api/user/playlist',
+        {'uid': uid, 'limit': 100, 'offset': 0},
+        (x) => x['playlist'] is List,
+      );
+      final raw = j['playlist'];
+      if (raw is! List) throw ApiException((j['message'] ?? '获取歌单失败').toString());
+      return raw
+          .whereType<Map>()
+          .map((e) => Playlist.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => p.id > 0)
+          .toList();
+    });
+  }
+
+  Future<void> likeSong(int id, bool like) async {
+    if (!isLoggedIn) throw const ApiException('请先登录');
+    final data = {'id': id, 'like': like ? 'true' : 'false', 'timestamp': DateTime.now().millisecondsSinceEpoch};
+    Map<String, dynamic>? j;
+    try {
+      j = await publicPost('/api/song/like', data);
+    } catch (_) {}
+    if (j == null || j['code'] != 200) {
+      try {
+        final w = await weapiRequest('/weapi/song/like', data);
+        if (w['code'] == 200) j = w;
+      } catch (_) {}
+    }
+    if (j == null || j['code'] != 200) throw ApiException((j?['message'] ?? '操作失败').toString());
+  }
+
+  /* ============================ 播放地址 ============================ */
+
+  Future<SongUrlInfo> songUrl(int id, {String level = 'standard'}) async {
+    Map<String, dynamic>? j;
+    try {
+      j = await eapiRequest('/api/song/enhance/player/url/v1', {
+        'ids': jsonEncode([id]),
+        'level': level,
+        'encodeType': 'mp3',
+      });
+    } catch (_) {}
+    Map? item = _firstData(j);
+    if (item == null || item['url'] == null) {
+      try {
+        final w = await weapiRequest('/weapi/song/enhance/player/url', {
+          'ids': jsonEncode([id]),
+          'br': 320000,
+        });
+        final wi = _firstData(w);
+        if (wi != null && wi['url'] != null) item = wi;
+      } catch (_) {}
+    }
+    if (item == null) return const SongUrlInfo(detailCode: -1);
+    final url = (item['url'] ?? '').toString();
+    final trialInfo = item['freeTrialInfo'];
+    return SongUrlInfo(
+      url: url.isEmpty ? null : url,
+      level: (item['level'] ?? '').toString(),
+      br: (item['br'] as num?)?.toInt() ?? 0,
+      detailCode: (item['code'] as num?)?.toInt() ?? 0,
+      trial: trialInfo is Map && trialInfo.isNotEmpty,
+    );
+  }
+
+  Map? _firstData(Map<String, dynamic>? j) {
+    if (j == null) return null;
+    final data = j['data'];
+    if (data is List && data.isNotEmpty && data.first is Map) return data.first as Map;
+    return null;
+  }
+
+  /* ---- 备用解析器（Meting 兼容协议） ---- */
+
+  bool _isPrivateHost(String hostname) {
+    final h = hostname.toLowerCase();
+    if (h.isEmpty || h == 'localhost' || h.endsWith('.localhost') || h == '::1') return true;
+    if (RegExp(r'^(127\.|10\.|192\.168\.|169\.254\.|0\.)').hasMatch(h)) return true;
+    final m = RegExp(r'^172\.(\d+)\.').firstMatch(h);
+    if (m != null) {
+      final n = int.tryParse(m.group(1)!) ?? 0;
+      if (n >= 16 && n <= 31) return true;
+    }
+    return false;
+  }
+
+  Future<String?> resolveFallback(int id) async {
+    if (!_fallback || _resolverUrl.trim().isEmpty) return null;
+    var target = _resolverUrl.replaceAll('{id}', '$id');
+    for (var hop = 0; hop < 3; hop++) {
+      final uri = Uri.tryParse(target);
+      if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || _isPrivateHost(uri.host)) return null;
+      try {
+        final req = http.Request('GET', uri)
+          ..followRedirects = false
+          ..headers.addAll({'User-Agent': kUserAgent, 'Accept': '*/*', 'Range': 'bytes=0-1'});
+        final resp = await _http.send(req).timeout(const Duration(seconds: 12));
+        final status = resp.statusCode;
+        if (status >= 300 && status < 400 && resp.headers['location'] != null) {
+          final next = uri.resolve(resp.headers['location']!);
+          await resp.stream.drain<void>();
+          if (_isPrivateHost(next.host)) return null;
+          target = next.toString();
+          if (next.host.endsWith('.music.126.net') || next.host.endsWith('.126.net')) return target;
+          continue;
+        }
+        final ct = (resp.headers['content-type'] ?? '').toLowerCase();
+        if (status == 200 && ct.contains('json')) {
+          final body = await resp.stream.bytesToString();
+          dynamic decoded;
+          try {
+            decoded = jsonDecode(body);
+          } catch (_) {
+            return null;
+          }
+          final first = decoded is List ? (decoded.isNotEmpty ? decoded.first : null) : decoded;
+          dynamic u = first is Map ? first['url'] : null;
+          if (u is List) u = u.isEmpty ? null : u.first;
+          if (u is! String || u.isEmpty) return null;
+          final resolved = uri.resolve(u);
+          if (_isPrivateHost(resolved.host)) return null;
+          return resolved.toString();
+        }
+        await resp.stream.drain<void>();
+        if ((status == 200 || status == 206) && ct.startsWith('audio/')) return target;
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /// 解析一首歌的可播放地址：官方接口优先，失败后用备用解析器
+  Future<TrackSource?> resolveTrack(int id) async {
+    final now = DateTime.now();
+    final cached = _urlCache[id];
+    if (cached != null && cached.expires.isAfter(now)) return cached.source;
+
+    TrackSource? res;
+    final level = isLoggedIn ? 'exhigh' : 'standard';
+    try {
+      final r = await songUrl(id, level: level);
+      if (r.url != null) {
+        res = TrackSource(url: r.url!, source: 'netease', trial: r.trial, level: r.level.isEmpty ? level : r.level);
+      }
+    } catch (_) {}
+
+    if (res == null && _fallback && _resolverUrl.trim().isNotEmpty) {
+      try {
+        final u = await resolveFallback(id);
+        if (u != null) res = TrackSource(url: u, source: 'fallback');
+      } catch (_) {}
+    }
+
+    final ttl = res == null ? 5 : (res.source == 'fallback' ? 45 : 300);
+    _urlCache[id] = _CachedTrack(res, now.add(Duration(seconds: ttl)));
+    if (_urlCache.length > 300) _urlCache.remove(_urlCache.keys.first);
+    return res;
+  }
+
+  /* ============================ 设置 ============================ */
+
+  Future<void> updateSettings({bool? fallback, String? resolverUrl}) async {
+    if (fallback != null) {
+      _fallback = fallback;
+      await _prefs.setBool('fallback_enabled', fallback);
+    }
+    if (resolverUrl != null) {
+      final v = resolverUrl.trim();
+      if (v.isEmpty) {
+        _resolverUrl = '';
+        await _prefs.setString('resolver_url', '');
+      } else {
+        final u = Uri.tryParse(v.replaceAll('{id}', '1'));
+        if (u == null || !(u.scheme == 'http' || u.scheme == 'https') || u.host.isEmpty) {
+          throw const ApiException('解析服务地址格式不正确');
+        }
+        if (_isPrivateHost(u.host)) {
+          throw const ApiException('解析服务地址无效');
+        }
+        _resolverUrl = v;
+        await _prefs.setString('resolver_url', v);
+      }
+    }
+    _urlCache.clear();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _http.close();
+    super.dispose();
+  }
+}
+
+class _MemEntry {
+  final dynamic value;
+  final DateTime expires;
+  _MemEntry(this.value, this.expires);
+}
+
+class _CachedTrack {
+  final TrackSource? source;
+  final DateTime expires;
+  _CachedTrack(this.source, this.expires);
+}
