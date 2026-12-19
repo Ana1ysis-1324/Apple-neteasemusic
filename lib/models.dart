@@ -256,19 +256,6 @@ class SongUrlInfo {
   const SongUrlInfo({this.url, this.level = '', this.br = 0, this.detailCode = 0, this.trial = false});
 }
 
-class QrKey {
-  final String key;
-  final String url;
-  const QrKey({required this.key, required this.url});
-}
-
-class QrState {
-  final int code;
-  final String message;
-  final Profile? profile;
-  const QrState({required this.code, this.message = '', this.profile});
-}
-
 class SearchSongsResult {
   final int count;
   final List<Song> songs;

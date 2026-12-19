@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart' show md5;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -107,16 +106,6 @@ class NetEaseClient extends ChangeNotifier {
       }
     }
     if (changed) _saveSession();
-  }
-
-  void _absorbCookieString(String raw) {
-    for (final part in raw.split(RegExp(r';\s*'))) {
-      final idx = part.indexOf('=');
-      if (idx <= 0) continue;
-      final k = part.substring(0, idx).trim();
-      final v = part.substring(idx + 1).trim();
-      if (_keepCookie.hasMatch(k) && v.isNotEmpty) _cookie[k] = v;
-    }
   }
 
   Uri _buildUri(String path, Map<String, dynamic>? params) {
@@ -330,9 +319,11 @@ class NetEaseClient extends ChangeNotifier {
     return _profile;
   }
 
+  /// 网页登录读取到官方 Cookie 后调用：校验并保存登录态。
+  /// 普通用户无需手动粘贴 Cookie。
   Future<void> loginWithCookie(String cookieStr) async {
     final clean = cookieStr.trim();
-    if (clean.isEmpty) throw const ApiException('Cookie 不能为空');
+    if (clean.isEmpty) throw const ApiException('未获取到登录信息，请重试');
     final jar = <String, String>{};
     for (final part in clean.split(RegExp(r';\s*'))) {
       final idx = part.indexOf('=');
@@ -340,7 +331,7 @@ class NetEaseClient extends ChangeNotifier {
       jar[part.substring(0, idx).trim()] = part.substring(idx + 1).trim();
     }
     if ((jar['MUSIC_U'] ?? '').isEmpty) {
-      throw const ApiException('Cookie 中缺少 MUSIC_U，请确认已登录网易云音乐网页版');
+      throw const ApiException('未获取到有效的登录信息，请重新登录');
     }
     final backupCookie = Map<String, String>.from(_cookie);
     final backupProfile = _profile;
@@ -355,7 +346,7 @@ class NetEaseClient extends ChangeNotifier {
         ..addAll(backupCookie);
       _profile = backupProfile;
       _saveSession();
-      throw const ApiException('Cookie 无效或已过期');
+      throw const ApiException('登录状态校验失败，请重新登录');
     }
     _saveSession();
     clearCaches();
@@ -373,152 +364,6 @@ class NetEaseClient extends ChangeNotifier {
     _prefs.remove('cookie_jar');
     _prefs.remove('profile');
     clearCaches();
-    notifyListeners();
-  }
-
-  Future<QrKey> qrKey() async {
-    final params = {'type': 1, 'timestamp': DateTime.now().millisecondsSinceEpoch};
-    Map<String, dynamic> j = {'code': -1};
-    try {
-      j = await publicGet('/api/login/qrcode/unikey', params);
-    } catch (_) {}
-    if (j['code'] != 200 || j['unikey'] == null) {
-      try {
-        final e = await eapiRequest('/api/login/qrcode/unikey', {'type': 1, 'timestamp': params['timestamp']});
-        if (e['code'] == 200 && e['unikey'] != null) j = e;
-      } catch (_) {}
-    }
-    if (j['code'] != 200 || j['unikey'] == null) {
-      throw ApiException((j['message'] ?? '获取登录二维码失败').toString());
-    }
-    final key = j['unikey'].toString();
-    return QrKey(key: key, url: 'https://music.163.com/login?codekey=${Uri.encodeComponent(key)}');
-  }
-
-  Future<QrState> qrCheck(String key) async {
-    const validCodes = {800, 801, 802, 803, 8821};
-    final ts = DateTime.now().millisecondsSinceEpoch;
-    final params = {'type': 1, 'key': key, 'timestamp': ts};
-    Map<String, dynamic>? j;
-    try {
-      final r = await publicGet('/api/login/qrcode/client/login', params);
-      if (validCodes.contains((r['code'] as num?)?.toInt())) j = r;
-    } catch (_) {}
-    if (j == null) {
-      try {
-        final e = await eapiRequest('/api/login/qrcode/client/login', params);
-        if (validCodes.contains((e['code'] as num?)?.toInt())) j = e;
-      } catch (_) {}
-    }
-    final res = j ?? <String, dynamic>{'code': -1};
-    final code = (res['code'] as num?)?.toInt() ?? 800;
-    if (code == 803) {
-      if (!isLoggedIn && res['cookie'] is String) {
-        _absorbCookieString(res['cookie'] as String);
-      }
-      if (isLoggedIn) {
-        clearCaches();
-        await refreshProfile();
-      }
-      notifyListeners();
-      return QrState(code: 803, message: '登录成功', profile: _profile);
-    }
-    return QrState(code: code, message: (res['message'] ?? '').toString());
-  }
-
-  /* ---------------------------- 手机号登录 ---------------------------- */
-
-  static final RegExp _phoneRe = RegExp(r'^1[3-9]\d{9}$');
-
-  String _normalizePhone(String raw) => raw.replaceAll(RegExp(r'[\s-]'), '');
-
-  String _errorMessage(Map<String, dynamic>? j, String fallback) {
-    final m = (j?['message'] ?? j?['msg'] ?? '').toString().trim();
-    return m.isEmpty ? fallback : m;
-  }
-
-  /// 发送登录短信验证码
-  Future<void> sendLoginCaptcha(String phone, {String countryCode = '86'}) async {
-    final p = _normalizePhone(phone);
-    if (countryCode == '86' && !_phoneRe.hasMatch(p)) {
-      throw const ApiException('请输入正确的 11 位手机号');
-    }
-    if (p.length < 5) throw const ApiException('请输入正确的手机号');
-    final data = <String, dynamic>{'cellphone': p, 'ctcode': countryCode};
-    Map<String, dynamic>? ok;
-    Map<String, dynamic>? last;
-    final attempts = <Future<Map<String, dynamic>> Function()>[
-      () => eapiRequest('/api/sms/captcha/sent', data),
-      () => weapiRequest('/weapi/sms/captcha/sent', data),
-    ];
-    for (final fn in attempts) {
-      try {
-        final r = await fn();
-        final code = (r['code'] as num?)?.toInt();
-        if (code == 200) {
-          ok = r;
-          break;
-        }
-        // 优先保留带有明确业务提示（非风控/非空）的响应
-        if (last == null || (_isBlocked(last) && !_isBlocked(r))) last = r;
-      } catch (_) {}
-    }
-    if (ok != null) return;
-    throw ApiException(_errorMessage(last, '验证码发送失败，请稍后重试'));
-  }
-
-  /// 手机号登录：传入短信验证码，或传入密码（二选一）
-  Future<void> loginWithCellphone(
-    String phone, {
-    String captcha = '',
-    String password = '',
-    String countryCode = '86',
-  }) async {
-    final p = _normalizePhone(phone);
-    if (countryCode == '86' && !_phoneRe.hasMatch(p)) {
-      throw const ApiException('请输入正确的 11 位手机号');
-    }
-    final code = captcha.trim();
-    final pwd = password;
-    if (code.isEmpty && pwd.isEmpty) {
-      throw const ApiException('请输入短信验证码或密码');
-    }
-    final data = <String, dynamic>{
-      'phone': p,
-      'countrycode': countryCode,
-      'rememberLogin': true,
-      if (code.isNotEmpty) 'captcha': code,
-      if (code.isEmpty) 'password': md5.convert(utf8.encode(pwd)).toString(),
-    };
-    Map<String, dynamic>? success;
-    Map<String, dynamic>? last;
-    final attempts = <Future<Map<String, dynamic>> Function()>[
-      () => eapiRequest('/api/login/cellphone', data),
-      () => weapiRequest('/weapi/login/cellphone', data),
-    ];
-    for (final fn in attempts) {
-      try {
-        final r = await fn();
-        if (r['cookie'] is String) _absorbCookieString(r['cookie'] as String);
-        final c = (r['code'] as num?)?.toInt();
-        if (c == 200) {
-          success = r;
-          break;
-        }
-        if (last == null || (_isBlocked(last) && !_isBlocked(r))) last = r;
-      } catch (_) {}
-    }
-    if (success == null && !isLoggedIn) {
-      if ((last?['code'] as num?)?.toInt() == 8821) {
-        throw const ApiException('该账号触发了网易云安全验证（8821），短信验证码或密码无法直接登录，请改用「网页登录」在官方页面完成登录');
-      }
-      throw ApiException(_errorMessage(last, '登录失败，请检查手机号、验证码或密码'));
-    }
-    if (!isLoggedIn) {
-      throw const ApiException('登录成功但未获取到登录态，请重试或使用 Cookie 登录');
-    }
-    clearCaches();
-    await refreshProfile();
     notifyListeners();
   }
 

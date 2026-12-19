@@ -88,7 +88,7 @@
   4. 请求头带上 `X-Real-IP`、UA、Referer、`Cookie` 等，更像真实客户端。
 - **其他**
   - `cloudMusicEncodeId`：用固定密钥循环异或再 Base64，用于匿名设备注册接口的设备 ID；
-  - `md5Hex`：手机号密码登录时对密码做一次 MD5。
+  - `md5Hex`：MD5 工具函数（eapi 摘要等场景复用）。
 
 所有加密常量集中在 `crypto.dart` 顶部，协议实现与业务代码完全隔离。
 
@@ -100,20 +100,20 @@
 - **缓存**：`_memo(key, ttl, fn)` 对歌单详情、歌词、榜单、首页数据做带过期时间的内存缓存；`clearCaches()` 在登录 / 登出后清空，避免串号。
 - **持久化**：Cookie、用户资料、搜索历史、设置项通过 `shared_preferences` 保存，启动时 `_restore()` 恢复，实现「打开即已登录」。
 
-### 3.4 登录方式的设计与演进
+### 3.4 登录方式：从四种尝试到只保留网页登录
 
-四种登录方式并存不是堆功能，而是被风控一步步「逼」出来的：
+登录部分经历过几轮迭代，最终 **v1.0.7 起只保留「网页登录」一种方式**：
 
-1. **扫码登录**（`qrKey` / `qrCheck`）
-   生成二维码 key → 用 `qr_flutter` 渲染 → 每 2 秒轮询一次状态（800 过期、801 待扫、802 待确认、803 成功、8821 受限）。803 时从响应 Cookie 吸收 `MUSIC_U`。为避免明文接口被拦截，轮询同时带 eapi 回退。
-2. **手机号登录**（`sendLoginCaptcha` / `loginWithCellphone`）
-   因为用户反馈扫码一直不上，补充了手机号 + 验证码 / 密码两种模式。验证码接口用 eapi 优先、weapi 回退；密码会先 MD5 再提交。遇到 `8821` 时不报模糊错误，而是明确提示「账号触发安全验证，请改用网页登录」。
-3. **网页登录**（`web_login_page.dart` + `webViewLogin`）
-   这是应对 `8821` 的最终方案：用 `flutter_inappwebview` 在 App 内打开官方登录页 `music.163.com/login`，让用户在官方页面里完成短信 / 密码 / 扫码以及官方行为验证码；原生侧每 1.5 秒通过 `CookieManager.getCookies()` 检查是否出现 `MUSIC_U`，拿到后把整串 Cookie 交给 `webViewLogin()`，后者吸收 Cookie、清缓存、刷新资料，再自动关闭页面。因为登录动作完全发生在官方页面，账号级风控无法区分这是第三方客户端。
-4. **Cookie 粘贴**（`loginWithCookie`）
-   兜底方案：用户在浏览器登录后复制整串 Cookie 粘贴进来，只要包含足够长的 `MUSIC_U` 即可。
+1. **早期尝试：扫码登录**
+   生成二维码 key → 每 2 秒轮询状态（800 过期、801 待扫、802 待确认、803 成功）。但网易云对第三方直连的扫码接口限制越来越严，经常扫码后一直无法确认，体验不稳定。
+2. **补充：手机号登录**
+   随后加入手机号 + 验证码 / 密码两种模式（验证码接口 eapi 优先、weapi 回退，密码先 MD5）。实测中大量账号会直接返回 `8821 请切换其他登录方式或升级新版本再试`——这是**账号级风控**，与参数、加密方式无关，靠改协议无法绕过。
+3. **兜底：Cookie 粘贴**
+   让用户从浏览器复制整串 Cookie 粘贴进来，可用但操作门槛高，普通用户很难拿到正确的 `MUSIC_U`。
+4. **最终方案：内置 WebView 网页登录（唯一保留）**
+   用 `flutter_inappwebview` 在 App 内打开官方登录页 `music.163.com/login`，让用户在官方页面里完成短信 / 密码 / 扫码以及可能出现的官方行为验证码。原生侧每 1.5 秒通过 `CookieManager.getCookies()` 检查是否出现 `MUSIC_U`，拿到后把整串 Cookie 交给 `loginWithCookie()`（内部校验方法，用户无需感知）：先备份当前登录态，写入新 Cookie，调用 `refreshProfile` 校验，校验失败则回滚并提示重试，成功后清缓存、持久化并通知界面刷新。
 
-这里的设计经验是：**不要试图在协议层硬绕风控**。`8821` 是账号维度的限制，改参数或换加密都无效；正确的做法是把「认证」交还给官方的 Web 页面，客户端只负责接收结果。
+之所以网页登录有效：**认证动作完全发生在官方页面内**，账号级风控看到的是正常的官方网页登录流程，无法区分宿主是浏览器还是 App 的 WebView。既然只有这一条路径稳定可用，v1.0.7 就删除了扫码、手机号、Cookie 粘贴三套 UI 与对应的客户端方法（`qrKey` / `qrCheck` / `sendLoginCaptcha` / `loginWithCellphone`）及 `qr_flutter` 依赖，登录弹层简化为一个「打开官方登录页」按钮加操作说明，减少误导和维护成本。
 
 ---
 
@@ -192,7 +192,7 @@
 
 ### 6.5 登录弹层
 
-`login_sheet.dart` 是一个圆角底部弹层，内部四个标签：扫码登录 / 手机号登录 / 网页登录 / Cookie。手机号页包含 +86 区号、手机号输入、验证码 / 密码切换、60 秒倒计时和明确的错误提示；扫码被限制时给出「改用手机号 / 改用 Cookie / 去网页登录」三个出口；网页登录页则直接跳转独立的 `WebLoginPage`。
+`login_sheet.dart` 是一个圆角底部弹层，只保留网页登录：标题、说明、一个「打开官方登录页」主按钮和「操作步骤」提示卡片。点击按钮后跳转独立的 `WebLoginPage`（内置 WebView），登录成功后自动关闭并返回 `true`，调用方据此弹出「登录成功」提示。
 
 ---
 
@@ -237,7 +237,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 | --- | --- | --- |
 | `flutter_inappwebview 6.1.5` 构建失败，提示 `proguard-android.txt` 不存在 | 新版 Android Gradle Plugin 移除了旧 proguard 文件 | 升级到 `6.2.0-beta.3`（改用 `proguard-android-optimize.txt`） |
 | 封面图全部 403 | 起初误以为只缺 UA，补 UA 后仍 403，排查确认是 CDN 临时限流 | 实现 UA + 备用节点 + 图片代理的 `NetImage` 降级链 |
-| 扫码 / 手机号登录报 `8821` | 账号级风控，与参数、加密无关 | 增加内置 WebView 网页登录 |
+| 扫码 / 手机号登录报 `8821` | 账号级风控，与参数、加密无关 | 改为内置 WebView 网页登录，并删除其余登录方式（v1.0.7） |
 | 歌词 golden 测试中文显示方框 | 组件内硬编码 `TextStyle`，未继承测试环境的中文字体 | 使用 `DefaultTextStyle.of(context).style.merge(...)` |
 | 歌词首句不高亮 | 播放位置在 0:00 时 `lyricIndex` 为 -1 | 渲染时把负索引钳制为 0 |
 | Linux 桌面版无法构建 | `flutter_inappwebview` 依赖 WPE WebKit 开发库，apt 源缺失 | 改用 Flutter widget / golden 测试做界面验证；后续桌面端可替换 WebView 实现 |
@@ -248,7 +248,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 412×880 逻辑分辨率把关键页面（首页、播放页封面态、播放页歌词态、歌单页等）渲染为 PNG 逐张检查，中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`。歌词滚动、翻译、渐隐等视觉细节都通过它验证（测试文件不随仓库提交）；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.0.6` / `versionCode 7`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.0.7` / `versionCode 8`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---

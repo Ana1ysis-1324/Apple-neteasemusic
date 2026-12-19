@@ -6,11 +6,11 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.0.6.apk`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.0.7.apk`）
 
 ## 一、已实现功能
 
-- **登录**：内置「网页登录」（App 内打开网易云官方登录页，登录后自动读取 Cookie 并同步账号，遇到 8821 风控时最可靠）、手机号登录（短信验证码 / 登录密码两种方式）、扫码登录（App 扫一扫）、手动粘贴 Cookie 登录（含 `MUSIC_U` 即可），登录态自动持久化。
+- **登录**：仅保留「网页登录」——在 App 内置浏览器中打开网易云官方登录页，使用手机号验证码 / 密码 / 扫码在官方页面完成登录，登录后自动读取 Cookie 并同步账号，登录态自动持久化。扫码接口、手机号接口等第三方直连方式容易被账号级风控（8821）拦截，因此不再提供。
 - **首页**：「现在就听」标题栏、每日推荐渐变卡片（登录后解锁）、推荐歌单网格、新歌速递，支持下拉刷新。
 - **搜索**：单曲 / 歌单两个标签页，搜索历史本地保存，防止并发触发风控。
 - **排行榜**：官方榜单列表（云音乐飙升榜、新歌榜、热歌榜等），可进入榜单详情播放。
@@ -25,20 +25,19 @@
 
 ## 二、安装使用（Android）
 
-1. 下载 Release 中的 `apple_music_netease-v1.0.6.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.0.7.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
-   - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 选择「手机号登录」，输入绑定手机号获取短信验证码并登录；收不到验证码时可点下方「使用密码登录」，用账号密码登录；
-   - **如果提示「请切换其他登录方式或升级新版本再试」（错误码 8821）**：这是网易云对账号触发的安全验证，第三方接口无法直接通过，请切换到「网页登录」→「打开官方登录页」，在官方页面里用短信 / 密码 / 扫码完成登录，成功后会自动回到 App 并同步账号（WebView 内可能还会出现官方行为验证码，按页面提示完成即可）；
-   - 也可使用「扫码登录」，用手机网易云音乐 App 扫一扫并确认；
-   - 若以上都被限制，可切换到「Cookie」：在电脑浏览器打开 `music.163.com` 并登录，按 F12 → Application → Cookies 复制 `music.163.com` 的整串 Cookie（必须包含 `MUSIC_U=...`）粘贴进去。
+   - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
+   - 在打开的内置浏览器中完成网易云官方登录（手机号验证码 / 密码 / 扫码任选），若页面出现官方行为验证码按提示完成即可；
+   - 登录成功后页面会自动关闭并回到 App，自动同步账号与每日推荐。
 4. 登录后首页会加载每日推荐；未登录也可以直接搜索、浏览推荐歌单 / 排行榜并播放非 VIP 歌曲。
 5. 若部分歌曲提示无法播放，可到「设置」确认「备用解析音源」已开启，或替换成自己的解析服务地址。
 
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.0.6`（versionCode 7）
+- 版本：`1.0.7`（versionCode 8）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -79,7 +78,7 @@ lib/
   models.dart                数据模型、图片地址规范化（fixPic / sizedPic）
   api/
     crypto.dart              weapi（AES-CBC + RSA）与 eapi（AES-ECB）纯 Dart 加密
-    netease_client.dart      登录、扫码、Cookie 持久化、搜索/歌单/榜单/歌词/播放地址、队列与风控退避
+    netease_client.dart      网页登录态校验与持久化、搜索/歌单/榜单/歌词/播放地址、队列与风控退避
   player/
     lyric.dart               LRC 歌词解析（多时间标签、翻译）
     player_controller.dart   播放队列、循环/随机、进度、喜欢、失败自动下一首
@@ -94,7 +93,7 @@ ios/ web/ linux/             其他平台骨架
 ## 五、已知说明与限制
 
 - 网易云官方接口存在频率限制（返回 `-462` / `-405`），客户端已做串行排队与退避并优先走 `eapi` 加密通道；若短时间内高频搜索或切换歌单仍可能偶发失败，稍等重试即可。
-- 登录接口（扫码 / 短信 / 密码）可能被网易云账号级风控拦截并返回 `8821 请切换其他登录方式或升级新版本再试`，这不是参数或加密方式问题，无法靠改协议绕过；请使用「网页登录」在官方页面完成登录（官方页面里可能要求完成行为验证码），再用读取到的 Cookie 登录。
+- 网易云对第三方直连的扫码 / 短信 / 密码登录接口有账号级风控（返回 `8821 请切换其他登录方式或升级新版本再试`），这不是参数或加密方式问题，无法靠改协议绕过；因此 App 只保留「网页登录」，在官方页面完成登录后读取 Cookie 同步账号。
 - 「网页登录」依赖 Android 系统 WebView（Android System WebView / Chrome），一般手机自带；若页面白屏，请先在应用商店更新系统 WebView。Linux / Windows 桌面端尚未接入 WebView 后端，网页登录仅在 Android / iOS 可用。
 - 封面图在部分网络下可能被 CDN 拒绝，`NetImage` 会按「原图 → `p4.music.126.net` 备用节点 → 图片代理」自动降级，最终失败才显示占位图。
 - VIP / 版权受限歌曲的播放取决于账号权益，客户端不做任何绕过；无法获取地址时由备用解析音源兜底。
