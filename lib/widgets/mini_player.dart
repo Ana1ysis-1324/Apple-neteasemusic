@@ -26,13 +26,9 @@ class MiniPlayerCapsule extends StatelessWidget {
             height: MeiloX.miniPlayerHeight,
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
-              blurSigma: MeiloX.glassBlur,
-              saturation: MeiloX.glassSaturation,
-              tintOpacity: MeiloX.miniGlassTint,
-              grouped: true,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8, right: 8),
-                child: Row(
+              finish: GlassStyles.mini,
+              padding: const EdgeInsets.only(left: 8, right: 8),
+              child: Row(
                   children: [
                     NetImage(
                       url: song.cover,
@@ -96,7 +92,6 @@ class MiniPlayerCapsule extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
           ),
         );
       },

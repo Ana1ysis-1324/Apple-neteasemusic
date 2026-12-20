@@ -72,160 +72,223 @@ class _RootShellState extends State<RootShell> {
       ),
       child: Scaffold(
         backgroundColor: mBg,
-        body: BackdropGroup(
-          child: Stack(
-            children: [
-              // 底色：极淡的环境渐变，让顶部/底部液态玻璃能透出层次而不是纯白。
-              const Positioned.fill(child: _AppBackdrop()),
-              Positioned.fill(
-                child: IndexedStack(
-                  index: _tab,
-                  children: [
-                    for (var i = 0; i < 4; i++)
-                      TickerMode(
-                        enabled: i == _tab,
-                        child: RepaintBoundary(child: _page(i)),
-                      ),
-                  ],
-                ),
-              ),
-
-              // 悬浮迷你播放器：位于液态玻璃栏上方 8dp。
-              Positioned(
-                left: MeiloX.navSideMargin,
-                right: MeiloX.navSideMargin,
-                bottom: navTop + MeiloX.miniPlayerGap,
-                child: const RepaintBoundary(child: MiniPlayerCapsule()),
-              ),
-
-              // 液态玻璃导航胶囊（左侧）+ 独立搜索圆钮（右侧）。
-              Positioned(
-                left: MeiloX.navSideMargin,
-                right: rightEdgeForNav,
-                bottom: navBottom,
-                height: MeiloX.navHeight,
-                child: LiquidGlass(
-                  borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
-                  blurSigma: MeiloX.glassBlur,
-                  saturation: MeiloX.glassSaturation,
-                  tintOpacity: MeiloX.glassTint,
-                  grouped: true,
-                  child: LayoutBuilder(
-                    builder: (context, cons) {
-                      final slot = cons.maxWidth / 4;
-                      return Stack(
-                        children: [
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 340),
-                            curve: Curves.easeOutCubic,
-                            left: _tab * slot,
-                            top: (MeiloX.navHeight - 52) / 2,
-                            width: slot,
-                            height: 52,
-                            child: _GlassIndicator(),
-                          ),
-                          Row(
-                            children: [
-                              _TabButton(
-                                label: '首页',
-                                icon: Icons.home_rounded,
-                                active: _tab == 0,
-                                onTap: () => _select(0),
-                              ),
-                              _TabButton(
-                                label: '发现',
-                                icon: Icons.explore_rounded,
-                                active: _tab == 1,
-                                onTap: () => _select(1),
-                              ),
-                              _TabButton(
-                                label: '媒体库',
-                                icon: Icons.library_music_rounded,
-                                active: _tab == 2,
-                                onTap: () => _select(2),
-                              ),
-                              _TabButton(
-                                label: '设置',
-                                icon: Icons.settings_rounded,
-                                active: _tab == 3,
-                                onTap: () => _select(3),
-                              ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ),
-              Positioned(
-                right: MeiloX.navSideMargin,
-                bottom: navBottom,
-                width: MeiloX.searchSize,
-                height: MeiloX.searchSize,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openSearch,
-                  child: LiquidGlass(
-                    borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
-                    blurSigma: MeiloX.glassBlur,
-                    saturation: MeiloX.glassSaturation,
-                    tintOpacity: MeiloX.glassTint,
-                    grouped: true,
-                    child: const Center(
-                      child: Icon(Icons.search_rounded, size: 32, color: mText),
+        body: Stack(
+          children: [
+            // 底色：极淡的环境渐变 + 几个柔和的彩色光斑，让顶部/底部液态玻璃
+            // 透出层次与色彩，而不是透出一片纯白。
+            const Positioned.fill(child: _AppBackdrop()),
+            Positioned.fill(
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  for (var i = 0; i < 4; i++)
+                    TickerMode(
+                      enabled: i == _tab,
+                      child: RepaintBoundary(child: _page(i)),
                     ),
+                ],
+              ),
+            ),
+
+            // 悬浮迷你播放器：位于液态玻璃栏上方 8dp。
+            Positioned(
+              left: MeiloX.navSideMargin,
+              right: MeiloX.navSideMargin,
+              bottom: navTop + MeiloX.miniPlayerGap,
+              child: const RepaintBoundary(child: MiniPlayerCapsule()),
+            ),
+
+            // 液态玻璃导航胶囊（左侧）+ 独立搜索圆钮（右侧）。
+            Positioned(
+              left: MeiloX.navSideMargin,
+              right: rightEdgeForNav,
+              bottom: navBottom,
+              height: MeiloX.navHeight,
+              child: LiquidGlass(
+                borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
+                finish: GlassStyles.clear,
+                width: double.infinity,
+                height: MeiloX.navHeight,
+                child: LayoutBuilder(
+                  builder: (context, cons) {
+                    final slot = cons.maxWidth / 4;
+                    return Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 340),
+                          curve: Curves.easeOutCubic,
+                          left: _tab * slot,
+                          top: (MeiloX.navHeight - 52) / 2,
+                          width: slot,
+                          height: 52,
+                          child: _GlassIndicator(),
+                        ),
+                        Row(
+                          children: [
+                            _TabButton(
+                              label: '首页',
+                              icon: Icons.home_rounded,
+                              active: _tab == 0,
+                              onTap: () => _select(0),
+                            ),
+                            _TabButton(
+                              label: '发现',
+                              icon: Icons.explore_rounded,
+                              active: _tab == 1,
+                              onTap: () => _select(1),
+                            ),
+                            _TabButton(
+                              label: '媒体库',
+                              icon: Icons.library_music_rounded,
+                              active: _tab == 2,
+                              onTap: () => _select(2),
+                            ),
+                            _TabButton(
+                              label: '设置',
+                              icon: Icons.settings_rounded,
+                              active: _tab == 3,
+                              onTap: () => _select(3),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            Positioned(
+              right: MeiloX.navSideMargin,
+              bottom: navBottom,
+              width: MeiloX.searchSize,
+              height: MeiloX.searchSize,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openSearch,
+                child: LiquidGlass(
+                  borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
+                  finish: GlassStyles.clear,
+                  width: MeiloX.searchSize,
+                  height: MeiloX.searchSize,
+                  child: const Center(
+                    child: Icon(Icons.search_rounded, size: 32, color: mText),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// 应用底色：极淡的环境渐变（顶部淡灰紫 → 白 → 底部淡暖灰），
-/// 让液态玻璃透出背景层次时更接近 Apple Music。
+/// 应用底色：极淡的环境渐变 + 几团柔和的彩色光斑（顶部淡蓝紫、左下淡粉、
+/// 右下淡青、中下淡金）。液态玻璃下方没有内容时也能透出柔和的色彩层次，
+/// 接近 Apple Music 浅色界面里玻璃背后的彩色背景。
 class _AppBackdrop extends StatelessWidget {
   const _AppBackdrop();
 
   @override
   Widget build(BuildContext context) {
     return const IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFF1F0F6),
-              Color(0xFFFAFAFC),
-              Color(0xFFFFFFFF),
-              Color(0xFFF6F4EF),
-            ],
-            stops: [0.0, 0.24, 0.62, 1.0],
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFF3F2FA),
+                  Color(0xFFFCFCFE),
+                  Color(0xFFFFFFFF),
+                  Color(0xFFF7F5F0),
+                ],
+                stops: [0.0, 0.26, 0.60, 1.0],
+              ),
+            ),
           ),
-        ),
+          // 顶部淡蓝紫
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(-0.75, -0.95),
+                radius: 1.05,
+                colors: [Color(0x66B9C6FF), Color(0x00B9C6FF)],
+              ),
+            ),
+          ),
+          // 左下淡粉
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(-0.95, 0.78),
+                radius: 0.95,
+                colors: [Color(0x59FFBEDB), Color(0x00FFBEDB)],
+              ),
+            ),
+          ),
+          // 右下淡青
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.95, 0.86),
+                radius: 0.95,
+                colors: [Color(0x59B5EEFF), Color(0x00B5EEFF)],
+              ),
+            ),
+          ),
+          // 中下淡金
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(0.35, 0.55),
+                radius: 0.75,
+                colors: [Color(0x3DFFD9A8), Color(0x00FFD9A8)],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 选中项背后的玻璃透镜：导航胶囊内的第二层玻璃。
-/// 下方已是模糊过的材质，这里不再重复 `BackdropFilter`，只用更亮的白色染色
-/// 与高光描边形成「凸起的透镜」效果，省掉一次背景模糊。
+/// 选中项背后的玻璃「透镜」：在导航胶囊的玻璃之上再叠一层更亮的半透白胶囊
+/// 与白色高光边，形成凸起的透镜感（对应 MeiloX 截图中选中的首页）。
 class _GlassIndicator extends StatelessWidget {
+  const _GlassIndicator();
+
   @override
   Widget build(BuildContext context) {
-    return LiquidGlass(
-      borderRadius: BorderRadius.circular(26),
-      blur: false,
-      tint: Colors.white,
-      tintOpacity: 0.26,
-      shadow: false,
-      borderStrength: 0.9,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.42),
+            Colors.white.withValues(alpha: 0.18),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.65), width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.white.withValues(alpha: 0.35),
+            blurRadius: 10,
+            offset: const Offset(0, -1),
+            spreadRadius: -2,
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: const SizedBox.expand(),
     );
   }

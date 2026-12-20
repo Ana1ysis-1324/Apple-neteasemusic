@@ -224,6 +224,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  g1455:
+    dependency: "direct main"
+    description:
+      name: g1455
+      sha256: f7e3bfa551b20c9207874d1c5cf24336c57f2551c854e5262bc798a7e43209f1
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.0"
   hooks:
     dependency: transitive
     description:

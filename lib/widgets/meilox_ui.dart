@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:g1455/g1455.dart';
 
 import '../app_scope.dart';
 import '../theme.dart';
@@ -15,13 +16,6 @@ class MeiloX {
   static const double miniPlayerHeight = 50;
   static const double miniPlayerGap = 8;
 
-  /// 底部三块玻璃（导航胶囊 / 搜索圆钮 / 迷你播放器）共用的模糊与饱和度：
-  /// 参数完全一致时，引擎可以把它们合并成同一次背景采样与模糊。
-  static const double glassBlur = 22;
-  static const double glassSaturation = 1.65;
-  static const double glassTint = 0.30;
-  static const double miniGlassTint = 0.44;
-
   /// 页面底部安全留白：底栏 + 迷你播放器 + 系统手势区。
   static double bottomInset(BuildContext context) {
     final safe = MediaQuery.paddingOf(context).bottom;
@@ -34,10 +28,9 @@ class MeiloX {
   }
 }
 
-/// Apple Music 风格的顶部液态玻璃：模糊 + 提饱和 → 可透出下方滚动的内容，
-/// 白色染色随收起进度 [progress]（0 展开 → 1 收起）渐入，底部带发丝高光边。
-///
-/// 展开状态（progress ≈ 0）不创建 `BackdropFilter`，静止时零模糊开销。
+/// Apple Music 风格的顶部液态玻璃：真实折射 + 模糊 + 白色染色，能透出下方
+/// 滚动的内容。玻璃随收起进度 [progress]（0 展开 → 1 收起）渐入；
+/// 展开状态（progress ≈ 0）时 `presence` 为 0，不做背景捕获也不绘制。
 class MeiloXTopGlass extends StatelessWidget {
   const MeiloXTopGlass({
     super.key,
@@ -52,44 +45,28 @@ class MeiloXTopGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = progress.clamp(0.0, 1.0);
     return IgnorePointer(
-      child: ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (t > 0.015)
-              BackdropFilter(
-                filter: LiquidGlass.filterOf(22, 1.65),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        base.withValues(alpha: 0.26 + 0.40 * t),
-                        base.withValues(alpha: 0.14 + 0.34 * t),
-                      ],
-                    ),
-                  ),
-                ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GlassSurface(
+            borderRadius: BorderRadius.zero,
+            finish: GlassStyles.bar,
+            labelled: false,
+            presence: t,
+            child: const SizedBox.expand(),
+          ),
+          if (t > 0.02)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 0.5,
+              child: Opacity(
+                opacity: (t * 0.7).clamp(0.0, 1.0),
+                child: const ColoredBox(color: Color(0x1F000000)),
               ),
-            if (t > 0.015)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 1,
-                child: Opacity(
-                  opacity: t,
-                  child: const Column(
-                    children: [
-                      Expanded(child: ColoredBox(color: Color(0x8CFFFFFF))),
-                      SizedBox(height: 0.5, child: ColoredBox(color: Color(0x14000000))),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -240,45 +217,24 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
 
 /// 二级页面（歌曲列表 / 歌单详情等）固定在顶部的液态玻璃栏背景。
 /// 放在 `AppBar.flexibleSpace` 或 `SliverAppBar.flexibleSpace` 中，
-/// 配合 `extendBodyBehindAppBar` 让滚动内容从下方透出并被模糊。
+/// 配合 `extendBodyBehindAppBar` 让滚动内容从下方透出并被折射/模糊。
 class GlassBarBackground extends StatelessWidget {
-  const GlassBarBackground({super.key, this.opacity = 0.56});
+  const GlassBarBackground({super.key, this.opacity = 0.30});
 
+  /// 白色染色强度（0~1），越大越不透明。
   final double opacity;
 
   @override
   Widget build(BuildContext context) {
+    final finish = GlassStyles.bar.copyWith(
+      tint: Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0)),
+    );
     return IgnorePointer(
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: LiquidGlass.filterOf(22, 1.65),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: (opacity + 0.06).clamp(0.0, 1.0)),
-                      Colors.white.withValues(alpha: opacity),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  height: 0.5,
-                  color: const Color(0x14000000),
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: GlassSurface(
+        borderRadius: BorderRadius.zero,
+        finish: finish,
+        labelled: false,
+        child: const SizedBox.expand(),
       ),
     );
   }

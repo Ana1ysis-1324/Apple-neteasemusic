@@ -120,7 +120,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
                 scrolledUnderElevation: 0,
-                flexibleSpace: const GlassBarBackground(opacity: 0.52),
+                flexibleSpace: const GlassBarBackground(opacity: 0.28),
                 leading: Center(
                   child: IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),

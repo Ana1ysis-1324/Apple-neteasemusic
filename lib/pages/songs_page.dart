@@ -49,7 +49,7 @@ class SongsPage extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        flexibleSpace: const GlassBarBackground(opacity: 0.56),
+        flexibleSpace: const GlassBarBackground(opacity: 0.30),
         leading: Center(
           child: IconButton(
             onPressed: () => Navigator.of(context).maybePop(),

@@ -1,30 +1,50 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
+import 'package:g1455/g1455.dart';
 
-/// 仿 iOS 26 / Apple Music / MeiloX 的液态玻璃材质。
+/// 液态玻璃材质预设。
 ///
-/// 组成：背景模糊 + 提饱和 → 半透明染色渐变 → 顶部高光与底部内阴影 →
-/// 细描边与悬浮投影。全部用系统合成层完成，避免逐帧 CPU 绘制。
+/// 底层使用开源库 [g1455](https://github.com/PlugFox/g1455)（Flutter 3.47+，
+/// 全部由纯 Dart + 片元着色器实现，无平台通道）：每个 `GlassSurface` 从
+/// [GlassHost] 共享的一次背景捕获里取样，着色器完成 **边缘折射（透镜位移）+
+/// 模糊 + 半透明染色 + 边缘高光（rim）**，视觉与 Apple iOS 26 / Apple Music 的
+/// Liquid Glass 一致，而不是仅仅叠一层背景模糊。
 ///
-/// 性能相关：
-/// - 模糊/饱和滤镜按参数缓存复用，重复 build 不会新建 `ImageFilter`；
-/// - [grouped] 为 true 且处于 [BackdropGroup] 内时使用 `BackdropFilter.grouped`，
-///   多块互不重叠的玻璃共享同一次背景采样与模糊；
-/// - [blur] 为 false 时不做背景模糊（用于叠加在已有玻璃上的选中指示器）。
+/// 三种预设都基于 `GlassFinish.frosted`（模糊）并压低白色染色：
+/// - [clear]：底部导航胶囊 / 搜索圆钮，最清透，滚动到下方的封面颜色能明显透出；
+/// - [mini]：迷你播放器，染色略亮保证歌名可读；
+/// - [bar]：顶部标题栏 / 二级页固定栏，滚动内容从玻璃下方经过并透出模糊色彩。
+class GlassStyles {
+  GlassStyles._();
+
+  static final GlassFinish clear = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(255, 255, 255, 0.16),
+    blurSigmaLogical: 7,
+  );
+
+  static final GlassFinish mini = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(255, 255, 255, 0.30),
+    blurSigmaLogical: 7,
+  );
+
+  static final GlassFinish bar = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(255, 255, 255, 0.30),
+    blurSigmaLogical: 11,
+  );
+}
+
+/// 液态玻璃组件：对 [GlassSurface] 的轻量封装，保留项目内统一的圆角、内边距、
+/// 尺寸与柔和投影参数。
+///
+/// 注意：必须位于 [GlassHost] 之下（见 `main.dart` 的 `MaterialApp.builder`），
+/// 由 host 统一捕获其下方的页面内容再交给着色器折射/模糊。
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
-    this.blurSigma = 22,
-    this.saturation = 1.6,
-    this.tint = Colors.white,
-    this.tintOpacity = 0.34,
+    this.finish,
+    this.presence = 1,
     this.shadow = true,
-    this.borderStrength = 1.0,
-    this.blur = true,
-    this.grouped = false,
     this.padding,
     this.width,
     this.height,
@@ -32,218 +52,51 @@ class LiquidGlass extends StatelessWidget {
 
   final Widget child;
   final BorderRadius borderRadius;
-  final double blurSigma;
-  final double saturation;
-  final Color tint;
-  final double tintOpacity;
+
+  /// 材质预设，默认 [GlassStyles.clear]。
+  final GlassFinish? finish;
+
+  /// 玻璃「存在」的程度 0~1：用于顶部栏随滚动渐入，0 时不采样也不绘制。
+  final double presence;
+
+  /// 是否在玻璃下方画一层柔和投影，让玻璃看起来悬浮在内容之上。
   final bool shadow;
-  final double borderStrength;
-  final bool blur;
-  final bool grouped;
+
   final EdgeInsetsGeometry? padding;
   final double? width;
   final double? height;
 
-  static final Map<int, ui.ImageFilter> _filters = <int, ui.ImageFilter>{};
-
-  static List<double> _saturationMatrix(double s) {
-    final inv = 1 - s;
-    const r = 0.2126;
-    const g = 0.7152;
-    const b = 0.0722;
-    return <double>[
-      r * inv + s, g * inv, b * inv, 0, 0,
-      r * inv, g * inv + s, b * inv, 0, 0,
-      r * inv, g * inv, b * inv + s, 0, 0,
-      0, 0, 0, 1, 0,
-    ];
-  }
-
-  /// 获取（并缓存）「模糊 + 提饱和」组合滤镜，供各处玻璃复用。
-  static ui.ImageFilter filterOf(double sigma, double saturation) {
-    final key = (sigma * 100).round() * 10000 + (saturation * 100).round();
-    return _filters.putIfAbsent(
-      key,
-      () => ui.ImageFilter.compose(
-        outer: ui.ColorFilter.matrix(_saturationMatrix(saturation)),
-        inner: ui.ImageFilter.blur(
-          sigmaX: sigma,
-          sigmaY: sigma,
-          tileMode: TileMode.mirror,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final radius = borderRadius;
-    final content = Padding(
-      padding: padding ?? EdgeInsets.zero,
-      child: child,
+    Widget surface = GlassSurface(
+      borderRadius: borderRadius,
+      finish: finish ?? GlassStyles.clear,
+      labelled: false,
+      presence: presence,
+      child: Padding(
+        padding: padding ?? EdgeInsets.zero,
+        child: child,
+      ),
     );
-
-    final stack = Stack(
-      children: [
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  tint.withValues(alpha: (tintOpacity + 0.08).clamp(0.0, 1.0)),
-                  tint.withValues(alpha: (tintOpacity - 0.08).clamp(0.0, 1.0)),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: CustomPaint(
-            painter: _GlassSheenPainter(
-              radius: radius,
-              strength: borderStrength,
-              light: tint.computeLuminance() > 0.5,
-            ),
-          ),
-        ),
-        content,
-      ],
-    );
-
-    Widget inner = stack;
-    if (blur) {
-      final filter = filterOf(blurSigma, saturation);
-      final canGroup = grouped && BackdropGroup.of(context) != null;
-      inner = canGroup
-          ? BackdropFilter.grouped(filter: filter, child: stack)
-          : BackdropFilter(filter: filter, child: stack);
+    if (width != null || height != null) {
+      surface = SizedBox(width: width, height: height, child: surface);
     }
+    if (!shadow) return surface;
 
-    final surface = ClipRRect(borderRadius: radius, child: inner);
-
-    return Container(
-      width: width,
-      height: height,
+    // 投影画在玻璃下方（只保留很淡的一层，避免半透明玻璃内部被阴影压暗）。
+    return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: shadow
-            ? [
-                BoxShadow(
-                  color: const Color(0xFF000000).withValues(alpha: 0.10),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
-                  spreadRadius: -4,
-                ),
-                BoxShadow(
-                  color: const Color(0xFF000000).withValues(alpha: 0.05),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ]
-            : null,
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: 0.10),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+            spreadRadius: -4,
+          ),
+        ],
       ),
       child: surface,
     );
   }
-}
-
-class _GlassSheenPainter extends CustomPainter {
-  const _GlassSheenPainter({
-    required this.radius,
-    required this.strength,
-    required this.light,
-  });
-
-  final BorderRadius radius;
-  final double strength;
-  final bool light;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = radius.toRRect(rect);
-    canvas.save();
-    canvas.clipRRect(rrect);
-
-    // 顶部高光：模拟玻璃弯曲表面接受的天光。
-    final topLight = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: 0.32 * strength),
-          Colors.white.withValues(alpha: 0.08 * strength),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-        stops: const [0.0, 0.28, 0.62],
-      ).createShader(rect);
-    canvas.drawRect(rect, topLight);
-
-    // 底部内阴影：增加厚度与液体感。
-    final bottomShade = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.black.withValues(alpha: 0.0),
-          Colors.black.withValues(alpha: 0.02 * strength),
-          Colors.black.withValues(alpha: (light ? 0.05 : 0.10) * strength),
-        ],
-        stops: const [0.62, 0.86, 1.0],
-      ).createShader(rect);
-    canvas.drawRect(rect, bottomShade);
-
-    // 左/右上角的镜面反光弧。
-    final corner = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4 * strength
-      ..strokeCap = StrokeCap.round
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: light ? 0.72 : 0.5),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-        stops: const [0.0, 0.5],
-      ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(1.0), corner);
-    canvas.restore();
-
-    // 外缘细描边：白色高光 + 极淡的暗线，让玻璃在纯白背景上仍有边界。
-    final outer = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.black.withValues(alpha: 0.08 * strength),
-          Colors.black.withValues(alpha: 0.05 * strength),
-          Colors.black.withValues(alpha: 0.10 * strength),
-        ],
-      ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(0.5), outer);
-
-    final innerWhite = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0 * strength
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Colors.white.withValues(alpha: 0.78),
-          Colors.white.withValues(alpha: 0.22),
-          Colors.white.withValues(alpha: 0.45),
-        ],
-        stops: const [0.0, 0.55, 1.0],
-      ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(1.0), innerWhite);
-  }
-
-  @override
-  bool shouldRepaint(_GlassSheenPainter old) =>
-      old.radius != radius || old.strength != strength || old.light != light;
 }
