@@ -81,9 +81,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   PlayerController? _player;
   bool _wasPlaying = false;
 
-  /// 拖动进度条时的预览位置（毫秒）；null 表示未在拖动
-  double? _dragMs;
-  int _durMs = 0;
+  /// 拖动进度条时的预览位置（毫秒）；null 表示未在拖动。
+  ///
+  /// 用 ValueNotifier 而不是 setState：拖动过程中只有进度条自身重建，
+  /// 不会让整页（封面 / 背景模糊 / 歌词）跟着每一帧重建。
+  final ValueNotifier<double?> _dragMs = ValueNotifier<double?>(null);
 
   @override
   void didChangeDependencies() {
@@ -102,6 +104,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   void dispose() {
     _hideTimer?.cancel();
     _player?.removeListener(_onPlayerChanged);
+    _dragMs.dispose();
     super.dispose();
   }
 
@@ -164,21 +167,22 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   }
 
   void _previewSeek(double fraction) {
-    if (_durMs <= 0) return;
-    setState(() => _dragMs = fraction.clamp(0.0, 1.0) * _durMs);
+    final durMs = _player?.duration.inMilliseconds ?? 0;
+    if (durMs <= 0) return;
+    _dragMs.value = fraction.clamp(0.0, 1.0) * durMs;
   }
 
   void _commitSeek(PlayerController player) {
-    final ms = _dragMs;
+    final ms = _dragMs.value;
     if (ms == null) return;
-    if (_durMs > 0) {
+    if (player.duration.inMilliseconds > 0) {
       player.seek(Duration(milliseconds: ms.round()));
     }
-    setState(() => _dragMs = null);
+    _dragMs.value = null;
   }
 
   void _cancelSeek() {
-    if (_dragMs != null) setState(() => _dragMs = null);
+    _dragMs.value = null;
   }
 
   @override
@@ -193,9 +197,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         headerTop + _Dims.headerSize - _Dims.lyricViewportGap;
 
     return ListenableBuilder(
-      // 播放页需要跟随播放进度刷新进度条 / 时间 / 歌词，
-      // 因此同时监听低频状态与高频位置两个通知源。
-      listenable: Listenable.merge([player, player.positionListenable]),
+      // 外层只监听低频状态（切歌 / 播放暂停 / 歌词行切换）。
+      // 高频的播放进度由底部进度条内部单独监听 positionListenable，
+      // 避免每 200ms 把整页（封面、背景模糊、歌词）重建一遍。
+      listenable: player,
       builder: (context, _) {
         final song = player.current;
         if (song == null) {
@@ -221,24 +226,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
           );
         }
-
-        final durMs = player.duration.inMilliseconds;
-        _durMs = durMs;
-        final dragging = _dragMs != null && durMs > 0;
-        final liveProgress = durMs > 0
-            ? (player.position.inMilliseconds / durMs).clamp(0.0, 1.0)
-            : 0.0;
-        final fraction = dragging
-            ? (_dragMs! / durMs).clamp(0.0, 1.0).toDouble()
-            : liveProgress;
-        final pos = dragging
-            ? Duration(milliseconds: _dragMs!.round())
-            : player.position;
-        final remainMs = max(
-          0,
-          (durMs > 0 ? durMs : 0) -
-              (dragging ? _dragMs!.round() : player.position.inMilliseconds),
-        );
 
         final footerVisible =
             _page != _PlayerPage.lyrics || _controlsVisible;
@@ -310,11 +297,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       ),
                       child: _Footer(
                         player: player,
-                        fraction: fraction,
-                        dragging: dragging,
-                        pos: pos,
-                        durMs: durMs,
-                        remainMs: remainMs,
+                        dragMs: _dragMs,
                         safeBottom: safeBottom,
                         lyricsActive: _page == _PlayerPage.lyrics,
                         queueActive: _page == _PlayerPage.queue,
@@ -907,11 +890,7 @@ class _HeaderAction extends StatelessWidget {
 class _Footer extends StatelessWidget {
   const _Footer({
     required this.player,
-    required this.fraction,
-    required this.dragging,
-    required this.pos,
-    required this.durMs,
-    required this.remainMs,
+    required this.dragMs,
     required this.safeBottom,
     required this.lyricsActive,
     required this.queueActive,
@@ -923,11 +902,7 @@ class _Footer extends StatelessWidget {
   });
 
   final PlayerController player;
-  final double fraction;
-  final bool dragging;
-  final Duration pos;
-  final int durMs;
-  final int remainMs;
+  final ValueNotifier<double?> dragMs;
   final double safeBottom;
   final bool lyricsActive;
   final bool queueActive;
@@ -944,16 +919,43 @@ class _Footer extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: _Dims.artworkInset),
-          child: _ProgressRail(
-            fraction: fraction,
-            dragging: dragging,
-            pos: pos,
-            durMs: durMs,
-            remainMs: remainMs,
-            qualityLabel: player.qualityLabel,
-            onPreview: onPreview,
-            onCommit: onCommit,
-            onCancel: onCancel,
+          // 进度条 / 时间：只跟随高频位置与拖动预览，不牵动整页重建。
+          child: ValueListenableBuilder<Duration>(
+            valueListenable: player.positionListenable,
+            builder: (context, position, _) {
+              return ValueListenableBuilder<double?>(
+                valueListenable: dragMs,
+                builder: (context, dragValue, _) {
+                  final durMs = player.duration.inMilliseconds;
+                  final dragging = dragValue != null && durMs > 0;
+                  final liveProgress = durMs > 0
+                      ? (position.inMilliseconds / durMs).clamp(0.0, 1.0)
+                      : 0.0;
+                  final fraction = dragging
+                      ? (dragValue / durMs).clamp(0.0, 1.0).toDouble()
+                      : liveProgress;
+                  final pos = dragging
+                      ? Duration(milliseconds: dragValue.round())
+                      : position;
+                  final remainMs = max(
+                    0,
+                    (durMs > 0 ? durMs : 0) -
+                        (dragging ? dragValue.round() : position.inMilliseconds),
+                  );
+                  return _ProgressRail(
+                    fraction: fraction,
+                    dragging: dragging,
+                    pos: pos,
+                    durMs: durMs,
+                    remainMs: remainMs,
+                    qualityLabel: player.qualityLabel,
+                    onPreview: onPreview,
+                    onCommit: onCommit,
+                    onCancel: onCancel,
+                  );
+                },
+              );
+            },
           ),
         ),
         const SizedBox(height: _Dims.controlsGap),
@@ -1432,6 +1434,9 @@ class _AmbientBackground extends StatelessWidget {
 
   final String cover;
 
+  // 缓存模糊滤镜实例：静态实例在重建时比较结果相等，背景图片不会被重新模糊。
+  static final ImageFilter _blur = ImageFilter.blur(sigmaX: 72, sigmaY: 72);
+
   // 略微提高封面饱和度，让模糊背景更接近专辑色调
   static const ColorFilter _saturation = ColorFilter.matrix(<double>[
     1.08,
@@ -1466,7 +1471,7 @@ class _AmbientBackground extends StatelessWidget {
             ColorFiltered(
               colorFilter: _saturation,
               child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 72, sigmaY: 72),
+                imageFilter: _blur,
                 child: Transform.scale(
                   scale: 1.45,
                   child: NetImage(

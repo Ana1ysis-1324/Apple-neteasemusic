@@ -28,6 +28,9 @@ class PlaylistPage extends StatefulWidget {
 }
 
 class _PlaylistPageState extends State<PlaylistPage> {
+  /// 缓存模糊滤镜实例：避免重建时生成新的 ImageFilter 导致整块背景重新模糊。
+  static final ImageFilter _headerBlur = ImageFilter.blur(sigmaX: 55, sigmaY: 55);
+
   PlaylistDetail? _detail;
   bool _loading = true;
   String? _error;
@@ -107,10 +110,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
       backgroundColor: mBg,
       extendBody: true,
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
-      body: ListenableBuilder(
-        listenable: player,
-        builder: (context, _) {
-          final curId = player.current?.id;
+      // 只监听「当前歌曲」变化：播放/暂停、进度、歌词切换等通知不再让整页重建。
+      body: ValueListenableBuilder<Song?>(
+        valueListenable: player.currentListenable,
+        builder: (context, song, _) {
+          final curId = song?.id;
           return CustomScrollView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             slivers: [
@@ -194,7 +198,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
               children: [
                 if (pl.cover.isNotEmpty)
                   ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
+                    imageFilter: _headerBlur,
                     child: Transform.scale(
                       scale: 1.25,
                       child: NetImage(

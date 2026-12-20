@@ -43,7 +43,8 @@ class MeiloXTopGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = progress.clamp(0.0, 1.0);
+    // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
+    final t = TickerMode.of(context) ? progress.clamp(0.0, 1.0) : 0.0;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
@@ -224,16 +225,28 @@ class GlassBarBackground extends StatelessWidget {
   /// 白色染色强度（0~1），越大越不透明。
   final double opacity;
 
+  static final Map<int, GlassFinish> _finishCache = <int, GlassFinish>{};
+
+  static GlassFinish _finishFor(double opacity) {
+    final key = (opacity.clamp(0.0, 1.0) * 1000).round();
+    return _finishCache.putIfAbsent(
+      key,
+      () => GlassStyles.bar.copyWith(
+        tint: Color.fromRGBO(255, 255, 255, key / 1000),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final finish = GlassStyles.bar.copyWith(
-      tint: Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0)),
-    );
+    // finish 实例按透明度缓存：避免每次重建都创建新的 finish 触发表面重绘。
+    final finish = _finishFor(opacity);
     return IgnorePointer(
       child: GlassSurface(
         borderRadius: BorderRadius.zero,
         finish: finish,
         labelled: false,
+        presence: TickerMode.of(context) ? 1 : 0,
         child: const SizedBox.expand(),
       ),
     );

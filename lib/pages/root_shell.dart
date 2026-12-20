@@ -23,9 +23,30 @@ class _RootShellState extends State<RootShell> {
   int _tab = 0;
   final Set<int> _visited = {0};
 
+  /// 每个 Tab 的页面 widget 只创建一次并缓存。
+  ///
+  /// 切换 Tab 时 `RootShell` 会 setState 重建，但已访问过的页面拿到的是同一个
+  /// widget 实例，Flutter 会直接跳过它们的 rebuild（而不是把首页/媒体库/设置
+  /// 整棵大树重新 build 一遍），切换因此更跟手。
+  final List<Widget?> _pages = List<Widget?>.filled(4, null);
+
+  Widget _createPage(int i) {
+    switch (i) {
+      case 0:
+        return HomePage(onOpenTab: _select);
+      case 1:
+        return const ChartsPage();
+      case 2:
+        return const LibraryPage();
+      default:
+        return const SettingsPage(isTab: true);
+    }
+  }
+
   void _select(int i) {
     if (i == _tab) return;
     HapticFeedback.selectionClick();
+    _pages[i] ??= _createPage(i);
     setState(() {
       _tab = i;
       _visited.add(i);
@@ -41,16 +62,7 @@ class _RootShellState extends State<RootShell> {
 
   Widget _page(int i) {
     if (!_visited.contains(i)) return const SizedBox.shrink();
-    switch (i) {
-      case 0:
-        return HomePage(onOpenTab: _select);
-      case 1:
-        return const ChartsPage();
-      case 2:
-        return const LibraryPage();
-      default:
-        return const SettingsPage(isTab: true);
-    }
+    return _pages[i] ??= _createPage(i);
   }
 
   @override
@@ -76,7 +88,9 @@ class _RootShellState extends State<RootShell> {
           children: [
             // 底色：极淡的环境渐变 + 几个柔和的彩色光斑，让顶部/底部液态玻璃
             // 透出层次与色彩，而不是透出一片纯白。
-            const Positioned.fill(child: _AppBackdrop()),
+            const Positioned.fill(
+              child: RepaintBoundary(child: _AppBackdrop()),
+            ),
             Positioned.fill(
               child: IndexedStack(
                 index: _tab,
@@ -104,57 +118,68 @@ class _RootShellState extends State<RootShell> {
               right: rightEdgeForNav,
               bottom: navBottom,
               height: MeiloX.navHeight,
-              child: LiquidGlass(
-                borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
-                finish: GlassStyles.clear,
-                width: double.infinity,
-                height: MeiloX.navHeight,
-                child: LayoutBuilder(
-                  builder: (context, cons) {
-                    final slot = cons.maxWidth / 4;
-                    return Stack(
-                      children: [
-                        AnimatedPositioned(
-                          duration: const Duration(milliseconds: 340),
-                          curve: Curves.easeOutCubic,
-                          left: _tab * slot,
-                          top: (MeiloX.navHeight - 52) / 2,
-                          width: slot,
-                          height: 52,
-                          child: _GlassIndicator(),
-                        ),
-                        Row(
-                          children: [
-                            _TabButton(
-                              label: '首页',
-                              icon: Icons.home_rounded,
-                              active: _tab == 0,
-                              onTap: () => _select(0),
-                            ),
-                            _TabButton(
-                              label: '发现',
-                              icon: Icons.explore_rounded,
-                              active: _tab == 1,
-                              onTap: () => _select(1),
-                            ),
-                            _TabButton(
-                              label: '媒体库',
-                              icon: Icons.library_music_rounded,
-                              active: _tab == 2,
-                              onTap: () => _select(2),
-                            ),
-                            _TabButton(
-                              label: '设置',
-                              icon: Icons.settings_rounded,
-                              active: _tab == 3,
-                              onTap: () => _select(3),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
+              child: Stack(
+                children: [
+                  // 静态玻璃底层：选中指示器的滑动与按压缩放缓动只重绘上层，
+                  // 不会再执行玻璃着色器或让玻璃表面重建。
+                  Positioned.fill(
+                    child: LiquidGlass(
+                      borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
+                      finish: GlassStyles.clear,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: LayoutBuilder(
+                        builder: (context, cons) {
+                          final slot = cons.maxWidth / 4;
+                          return Stack(
+                            children: [
+                              AnimatedPositioned(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeOutCubic,
+                                left: _tab * slot,
+                                top: (MeiloX.navHeight - 52) / 2,
+                                width: slot,
+                                height: 52,
+                                child: const _GlassIndicator(),
+                              ),
+                              Row(
+                                children: [
+                                  _TabButton(
+                                    label: '首页',
+                                    icon: Icons.home_rounded,
+                                    active: _tab == 0,
+                                    onTap: () => _select(0),
+                                  ),
+                                  _TabButton(
+                                    label: '发现',
+                                    icon: Icons.explore_rounded,
+                                    active: _tab == 1,
+                                    onTap: () => _select(1),
+                                  ),
+                                  _TabButton(
+                                    label: '媒体库',
+                                    icon: Icons.library_music_rounded,
+                                    active: _tab == 2,
+                                    onTap: () => _select(2),
+                                  ),
+                                  _TabButton(
+                                    label: '设置',
+                                    icon: Icons.settings_rounded,
+                                    active: _tab == 3,
+                                    onTap: () => _select(3),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Positioned(

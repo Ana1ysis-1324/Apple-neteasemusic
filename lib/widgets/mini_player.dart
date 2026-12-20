@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../models.dart';
 import '../pages/now_playing_page.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -8,90 +9,112 @@ import 'glass.dart';
 import 'meilox_ui.dart';
 
 /// MeiloX 风格的悬浮迷你播放器胶囊（高 50dp、白玻璃、大圆角）。
+///
+/// 性能要点：
+/// - 玻璃背景 [LiquidGlass] 静态放置，只有内容区监听播放器状态；播放/暂停、
+///   加载指示器等高频变化不会重建或重新绘制玻璃着色器；
+/// - 内容区包在独立的 [RepaintBoundary] 中，重绘不会波及外层；
+/// - 显示/隐藏与封面标题只监听 [PlayerController.currentListenable]（仅切歌时
+///   变化），不跟随进度、歌词行、缓冲状态等通知重建。
 class MiniPlayerCapsule extends StatelessWidget {
   const MiniPlayerCapsule({super.key});
 
   @override
   Widget build(BuildContext context) {
     final player = AppScope.of(context).player;
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) {
-        final song = player.current;
+    return ValueListenableBuilder<Song?>(
+      valueListenable: player.currentListenable,
+      builder: (context, song, _) {
         if (song == null) return const SizedBox.shrink();
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => openNowPlaying(context),
           child: SizedBox(
             height: MeiloX.miniPlayerHeight,
-            child: LiquidGlass(
-              borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
-              finish: GlassStyles.mini,
-              padding: const EdgeInsets.only(left: 8, right: 8),
-              child: Row(
-                  children: [
-                    NetImage(
-                      url: song.cover,
-                      width: 36,
-                      height: 36,
-                      radius: 5,
-                      requestSize: 120,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                LiquidGlass(
+                  borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
+                  finish: GlassStyles.mini,
+                  child: const SizedBox.expand(),
+                ),
+                RepaintBoundary(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 8),
+                    child: ListenableBuilder(
+                      listenable: player,
+                      builder: (context, _) => Row(
                         children: [
-                          Text(
-                            song.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: mText,
-                              height: 1.15,
+                          NetImage(
+                            url: song.cover,
+                            width: 36,
+                            height: 36,
+                            radius: 5,
+                            requestSize: 120,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  song.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: mText,
+                                    height: 1.15,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  song.artistsText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w400,
+                                    color: mText.withValues(alpha: 0.62),
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            song.artistsText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                              color: mText.withValues(alpha: 0.62),
-                              height: 1.15,
-                            ),
+                          _MiniButton(
+                            onTap: player.loadingTrack ? null : () => player.toggle(),
+                            child: player.loadingTrack
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: mText,
+                                    ),
+                                  )
+                                : Icon(
+                                    player.playing
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 34,
+                                    color: mText,
+                                  ),
+                          ),
+                          _MiniButton(
+                            onTap: () => player.next(),
+                            child: const _SkipNextGlyph(),
                           ),
                         ],
                       ),
                     ),
-                    _MiniButton(
-                      onTap: player.loadingTrack ? null : () => player.toggle(),
-                      child: player.loadingTrack
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.2, color: mText),
-                            )
-                          : Icon(
-                              player.playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 34,
-                              color: mText,
-                            ),
-                    ),
-                    _MiniButton(
-                      onTap: () => player.next(),
-                      child: const _SkipNextGlyph(),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
+            ),
           ),
         );
       },
@@ -192,10 +215,11 @@ class MiniPlayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = AppScope.of(context).player;
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) {
-        if (player.current == null) return const SizedBox.shrink();
+    // 仅跟随「当前歌曲」变化：无歌时隐藏，避免播放状态/进度通知整页重建。
+    return ValueListenableBuilder<Song?>(
+      valueListenable: player.currentListenable,
+      builder: (context, song, _) {
+        if (song == null) return const SizedBox.shrink();
         final safe = safeBottom ? MediaQuery.paddingOf(context).bottom : 0.0;
         return Padding(
           padding: EdgeInsets.fromLTRB(

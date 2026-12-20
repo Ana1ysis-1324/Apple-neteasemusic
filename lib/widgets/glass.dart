@@ -68,11 +68,16 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 被隐藏的页面（IndexedStack 非当前页）或被不透明路由完全盖住时，
+    // TickerMode 会被关闭。此时把 presence 置 0：g1455 会把这个表面从
+    // 背景捕获的图集里移除，既不做捕获也不绘制，避免「看不见的玻璃」拖慢
+    // 当前页面的滚动与切换。
+    final active = TickerMode.of(context);
     Widget surface = GlassSurface(
       borderRadius: borderRadius,
       finish: finish ?? GlassStyles.clear,
       labelled: false,
-      presence: presence,
+      presence: active ? presence : 0,
       child: Padding(
         padding: padding ?? EdgeInsets.zero,
         child: child,

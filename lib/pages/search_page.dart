@@ -407,10 +407,10 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
     final player = AppScope.of(context).player;
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) {
-        final curId = player.current?.id;
+    return ValueListenableBuilder<Song?>(
+      valueListenable: player.currentListenable,
+      builder: (context, song, _) {
+        final curId = song?.id;
         return ListView.builder(
           padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom + 66),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

@@ -148,7 +148,7 @@
 
 ## 6. 界面：MeiloX 浅色主界面 + 顶部/底部液态玻璃（v1.1.0 起）
 
-v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
+v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
 
 - `buildLightTheme()`：主界面用。白底 `#FFFFFF`、分组底 `#F2F2F7`、文字 `#000000` / 次级 `#8E8E93` / 三级 `#C7C7CC`、分隔线 `#E5E5EA`、强调红 `#FF453A`、蓝 `#007AFF`；AppBar 白底黑字、无水波纹、红色开关与文本选区、白底圆角 22 弹窗、浅灰悬浮圆角 Toast。
 - `buildAppTheme()`：播放页 / 网页登录页用。纯黑背景、`#FA2D48` 强调红、毛玻璃配色（沿用 v1.0.x）。
@@ -164,7 +164,7 @@ v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标�
 - **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；「推荐歌单」「排行榜」标题 `20sp w700` + `230dp` 高横滑 `PlaylistCard`（宽 `146dp`）。
 - **发现（`charts_page.dart`）**：原排行榜页改为「发现」Tab，大标题 + 合并胶囊，加载 `toplist()` 后用 `SliverGrid` 2 / 3 / 4 列（宽 > 900 / > 600 / 其余）展示榜单卡片，卡片比例 `0.74`。
 - **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 歌单数量，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到「我的歌单」网格。
-- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.2 (13)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.3 (14)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
 - **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
 - **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部 `Positioned.fill` 模糊封面（`ImageFilter.blur(55)` + 放大 1.25）+ 白色渐变遮罩，上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
 
@@ -202,24 +202,29 @@ LiquidGlass(
   - `bar`：`tint = 0.30`、`blur = 11`，用于顶部标题栏与二级页固定栏。
 - **`LiquidGlass`**：对 `GlassSurface` 的轻量封装——`borderRadius`（默认全圆角 999）、`finish`、`presence`（0~1，玻璃渐入用）、`shadow`（外层 `DecoratedBox` 加一层很淡的投影 `black α0.10 / blur 22 / offset (0,8) / spread -4`）、`padding`、`width/height`（`SizedBox` 以在宽松约束下撑出尺寸，如导航胶囊高 60）。
 - **各位置**：
-  - **导航胶囊**：`height 60, radius 30, finish clear`，四个 27dp 图标 + 10.5sp 标签，未选中黑色，选中红色 `#FF453A`，按压缩放 0.92。选中透镜 `_GlassIndicator`（52dp 高、radius 26）**不再使用第二块 g1455 玻璃**（g1455 的捕获默认把玻璃区域从 backdrop 中挖掉，嵌套玻璃会得到空洞），改为叠在胶囊内的白色半透明渐变（0.42→0.18）+ 1px 白 0.65 描边 + 上方白色柔光与下方轻投影，形成凸起透镜感；`AnimatedPositioned` 340ms easeOutCubic 滑动。
+  - **导航胶囊**：`height 60, radius 30, finish clear`，四个 27dp 图标 + 10.5sp 标签，未选中黑色，选中红色 `#FF453A`，按压缩放 0.92。v1.1.3 起导航胶囊拆成两层——底层是只含 `SizedBox.expand()` 的静态玻璃 `LiquidGlass`，上层（选中透镜 + 四个按钮）包在独立 `RepaintBoundary` 里，透镜滑动与按压动画只重绘上层，不重跑玻璃着色器。选中透镜 `_GlassIndicator`（52dp 高、radius 26）**不再使用第二块 g1455 玻璃**（g1455 的捕获默认把玻璃区域从 backdrop 中挖掉，嵌套玻璃会得到空洞），改为叠在胶囊内的白色半透明渐变（0.42→0.18）+ 1px 白 0.65 描边 + 上方白色柔光与下方轻投影，形成凸起透镜感；`AnimatedPositioned` 300ms easeOutCubic 滑动。
   - **搜索圆钮**：`60×60, radius 30, finish clear`，中心 `search_rounded` 32dp。
-  - **迷你播放器 `MiniPlayerCapsule`**：`height 50, radius 25, finish mini`，36dp 圆角 5 封面 + 两行文字 + 34dp 播放 / 暂停与自绘下一首 `_SkipNextGlyph`，整条点击 `openNowPlaying`，外层 `RepaintBoundary`。
-  - **顶部液态玻璃 `MeiloXTopGlass`（`widgets/meilox_ui.dart`）**：位于 `MeiloXSliverHeader.flexibleSpace`，`GlassSurface(borderRadius: zero, finish: bar, presence: t, child: SizedBox.expand())`；收起进度 `t` 由 `LayoutBuilder` 连续计算——`presence` 从 0 渐到 1（展开静止时不绘制、不捕获），底部另叠一条 0.5dp 暗线（不透明度 `0.7t`）分隔内容。
-  - **二级页玻璃栏 `GlassBarBackground`**：`GlassSurface(borderRadius: zero, finish: bar.copyWith(tint: white 0.28~0.30))`，放在歌曲列表 `AppBar.flexibleSpace` 与歌单详情 `SliverAppBar.flexibleSpace`，内容从玻璃下方经过时被折射 / 模糊。
+  - **迷你播放器 `MiniPlayerCapsule`**：`height 50, radius 25, finish mini`，36dp 圆角 5 封面 + 两行文字 + 34dp 播放 / 暂停与自绘下一首 `_SkipNextGlyph`，整条点击 `openNowPlaying`。v1.1.3 起玻璃背景与内容分层：底层静态 `LiquidGlass(child: SizedBox.expand())`，上层内容包在独立 `RepaintBoundary` 内并监听播放器状态——播放/暂停图标切换、加载圈动画只重绘内容层；显示/隐藏与封面标题只跟随 `player.currentListenable`（仅切歌时变化）。
+  - **顶部液态玻璃 `MeiloXTopGlass`（`widgets/meilox_ui.dart`）**：位于 `MeiloXSliverHeader.flexibleSpace`，`GlassSurface(borderRadius: zero, finish: bar, presence: t, child: SizedBox.expand())`；收起进度 `t` 由 `LayoutBuilder` 连续计算——`presence` 从 0 渐到 1（展开静止时不绘制、不捕获），底部另叠一条 0.5dp 暗线（不透明度 `0.7t`）分隔内容。`TickerMode` 关闭（隐藏 Tab / 被不透明路由盖住）时 `t` 强制为 0，不参与捕获。
+  - **二级页玻璃栏 `GlassBarBackground`**：`GlassSurface(borderRadius: zero, finish: bar.copyWith(tint: white 0.28~0.30))`，放在歌曲列表 `AppBar.flexibleSpace` 与歌单详情 `SliverAppBar.flexibleSpace`，内容从玻璃下方经过时被折射 / 模糊。v1.1.3 起 `GlassFinish` 按透明度缓存复用（避免重建生成新 finish 触发表面重绘），`TickerMode` 关闭时 `presence = 0`。
   - **底部内容透出**：各 Tab 页 `Scaffold` 背景透明，内容区延伸到底部三块玻璃后方；搜索页 `extendBody: true`；同时 `_AppBackdrop` 的彩色光斑保证玻璃在空白区域也有可透出的色彩。
 - **性能**：g1455 只在玻璃下方内容发生变化时才重新捕获（静止画面保持上一帧 proxy）；Android Impeller Vulkan / GLES 与 Skia（API 29 以下 / Vivante）都支持，自带 `glass_blur.frag` 做精确高斯；`GlassHost.precache(group: false, ripple: false)` 在启动时只加载需要的两个着色器（`glass_surface.frag` 与 `glass_blur.frag`）。
 
-### 6.3 流畅度优化（v1.1.1）
+### 6.3 流畅度优化（v1.1.1 起，v1.1.3 加强：底栏 / 迷你播放器点击切换）
 
 针对「播放时主界面 / 列表发卡」这一主要瓶颈逐项处理：
 
-1. **拆分播放位置通知（最关键）**：`PlayerController` 原来在 `_onPosition` 里每约 200ms 调用一次 `notifyListeners()`，而迷你播放器、歌曲列表页、歌单页、搜索结果、播放页都用 `ListenableBuilder(listenable: player)` 监听整个控制器——播放时这些界面每秒重建 5 次（迷你播放器里的 `LiquidGlass` / `BackdropFilter` 也被反复重建）。现在新增 `final ValueNotifier<Duration> positionListenable`：`_onPosition` 只更新 `positionListenable` 与 `position`，仅在歌词行下标变化（低频）时才 `notifyListeners()`；只有全屏播放页用 `Listenable.merge([player, player.positionListenable])` 同时监听两者保持进度条 / 时间 / 歌词跟随。`_onPlayerState` 也改为只在 `playing` 或 `buffering` 真正变化时通知。
+1. **拆分播放位置通知（最关键）**：`PlayerController` 原来在 `_onPosition` 里每约 200ms 调用一次 `notifyListeners()`，而迷你播放器、歌曲列表页、歌单页、搜索结果、播放页都用 `ListenableBuilder(listenable: player)` 监听整个控制器——播放时这些界面每秒重建 5 次（迷你播放器里的 `LiquidGlass` / `BackdropFilter` 也被反复重建）。现在新增 `final ValueNotifier<Duration> positionListenable`：`_onPosition` 只更新 `positionListenable` 与 `position`，仅在歌词行下标变化（低频）时才 `notifyListeners()`；v1.1.2 起只有全屏播放页的进度条部分监听它（见下面第 7 条）。`_onPlayerState` 也改为只在 `playing` 或 `buffering` 真正变化时通知。
 2. **玻璃滤镜缓存与分组模糊**：v1.1.1 时 `LiquidGlass.filterOf(sigma, saturation)` 静态缓存 `ImageFilter`，底部三块玻璃用 `BackdropGroup` + `BackdropFilter.grouped` 合并采样（v1.1.2 起整块换成 g1455 的共享捕获，静止零捕获，见 6.2 节）。
 3. **顶部折叠不再整页重建**：`MeiloXSliverHeader` 改为 `StatefulWidget`，内部监听 `ScrollController` 维护折叠 bool，大标题淡出与玻璃渐入由 `LayoutBuilder` 的连续进度驱动。
 4. **图片解码与重建优化（`NetImage`）**：按 `显示宽度 × devicePixelRatio`（不超过 `requestSize`）设置 `cacheWidth`，避免 48dp 小封面解码 400~500px 原图；按 `url|requestSize` 缓存候选地址列表；去掉 `frameBuilder` 中每张图一个的 `AnimatedOpacity` 动画控制器。
 5. **非活动 Tab 降耗**：`IndexedStack` 每个页面包 `TickerMode(enabled: i == _tab)`（停止隐藏页的加载圈等动画）与 `RepaintBoundary`（切换 Tab 不重绘其它页面）；迷你播放器外层同样包 `RepaintBoundary`。
 6. **其它**：`NetImage` 的 `ClipRRect`、列表项默认 `addRepaintBoundaries: true` 的 `SliverList.builder` 保持；播放页的模糊背景仍单独 `RepaintBoundary` 隔离。
+7. **（v1.1.3）切换 Tab 不再重建全部页面**：`RootShell` 原来每次 `setState` 都通过 `_page(i)` 新建 `HomePage(onOpenTab: _select)` / `ChartsPage` / `LibraryPage` / `SettingsPage` 实例，导致点一下底栏就把已访问过的 4 个页面整棵 widget 树全部 rebuild 一遍。现在每个 Tab 的页面 widget 在首次访问时创建并缓存到 `_pages[i]`（`_select` 里 `??=`，`_page` 里只取缓存），切换时 `IndexedStack` 拿到的都是同一个 widget 实例，Flutter 的 `updateChild` 直接短路跳过子树 rebuild，只更新 `TickerMode` / `RepaintBoundary` 包装。
+8. **（v1.1.3）底栏 / 迷你播放器「玻璃静态化 + 内容独立重绘」**：g1455 的 `RenderGlassSurface` 是一个整体 repaint boundary，只要它的 child（图标、文字、指示器）重绘，整块玻璃的片元着色器就会重新录制一遍。现在导航胶囊与迷你播放器都把 `LiquidGlass` 作为只含 `SizedBox.expand()` 的静态底层，交互内容作为 `Stack` 上层兄弟节点并各自包 `RepaintBoundary`：指示器 300ms 滑动、Tab 图标按压缩放、播放/暂停图标切换、加载圈旋转都只重绘上层那一小块，不再触碰玻璃绘制；把内容移出玻璃子树也不影响外观（`GlassSurface` 本来就不裁剪 child）。
+9. **（v1.1.3）更细的通知粒度 `currentListenable`**：`PlayerController` 新增 `ValueNotifier<Song?> currentListenable`，只在 `playQueue` / `_advance` 改变当前歌曲时更新。`MiniPlayerCapsule`、`MiniPlayer`、`SongsPage`、`PlaylistPage`、`SearchPage` 原来都 `ListenableBuilder(listenable: player)`，任何一次通知（播放/暂停、缓冲、歌词加载、歌词行切换、切换音质）都会把整个列表/迷你播放器重建一次；现在只监听 `currentListenable`，列表仅在切歌时刷新高亮，迷你播放器只跟随当前歌曲显示/隐藏与封面标题（内层按钮区域再单独监听 `player`，且被 `RepaintBoundary` 隔离）。
+10. **（v1.1.3）隐藏玻璃剔除捕获图集**：`IndexedStack` 里非当前 Tab 的 `MeiloXTopGlass` 与被不透明路由完全盖住的底栏 / 迷你播放器 / 搜索圆钮虽然不再绘制，但 `RenderGlassSurface.readGeometry()` 只看 `attached && hasSize`，仍会被 `GlassHost` 计入捕获区域（滚动过的隐藏页还会保留 `presence > 0`，多页叠加时图集要打包多份同位置的大槽位）。现在 `LiquidGlass`、`MeiloXTopGlass`、`GlassBarBackground` 都读取 `TickerMode.of(context)`（`RootShell` 对非当前 Tab 关闭 TickerMode，`Overlay` 也会在切换动画结束后对不透明路由下方的页面关闭 TickerMode），关闭时把 `presence` 置 0——g1455 会把 `presence == 0` 的表面从 `captured` 列表移除，隐藏玻璃不再参与背景捕获。
+11. **（v1.1.3）播放页高频重建收敛**：`NowPlayingPage` 原来外层 `Listenable.merge([player, positionListenable])` 让每 200ms 的位置更新把整页（封面、模糊背景、歌词、底部控制区）重建一遍，拖动进度条时 `setState` 同样整页重建。现在外层只监听低频的 `player`；底部进度条内部用 `ValueListenableBuilder` 分别监听 `player.positionListenable` 与新增的 `_dragMs`（`ValueNotifier<double?>`，拖动时只更新进度条与时间，不再 `setState` 整页）；`_AmbientBackground` 的 `ImageFilter.blur(72)` 与歌单页头部的 `ImageFilter.blur(55)` 改为静态缓存实例，重建时不会因为新的 filter 对象让整块背景重新模糊。
 
 ### 6.4 全屏播放页（`now_playing_page.dart`）
 
@@ -318,7 +323,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 | 主路由 Toast 被底栏与迷你播放器挡住 | SnackBar 默认贴近底部 | `showToast` 在主路由时把底部 margin 抬高到 `安全区 + 8 + 60 + 8 + 50 + 12` |
 | Linux 桌面版无法构建 | `flutter_inappwebview` 依赖 WPE WebKit 开发库，apt 源缺失 | 改用 Flutter widget / golden 测试做界面验证；后续桌面端可替换 WebView 实现 |
 | v1.1.0 底部玻璃看起来像纯白胶囊、透不出背景 | 页面 `Scaffold` 白底覆盖全屏，玻璃染色过白（0.56）且高光过强 | v1.1.1 各 Tab 页背景改透明、根 Shell 加淡环境渐变，玻璃染色降至 0.30 / 迷你 0.44、模糊 22 + 饱和 1.65，内容滚动时从玻璃后透出；顶部标题栏改 `MeiloXTopGlass` 随滚动连续渐入 |
-| v1.1.1 仍然没有「透明液态玻璃」感 | `BackdropFilter` 只能模糊 + 染色，没有折射位移与边缘高光；页面底部多为白色留白，玻璃透出的还是白色 | v1.1.2 改用 g1455（`GlassHost` 共享捕获 + `GlassSurface` 片元着色器折射 / 模糊 / 染色 / rim 高光），染色压低到 0.16（迷你 0.30），背景加柔和彩色光斑；容器改用 `SizedBox` 撑尺寸（`GlassSurface` 是 `RenderProxyBox`，尺寸跟随 child） |
+| v1.1.1 仍然没有「透明液态玻璃」感 | `BackdropFilter` 只能模糊 + 染色，没有折射位移与边缘高光；页面底部多为白色留白，玻璃透出的还是白色 | v1.1.2 改用 g1455（`GlassHost` 共享捕获 + `GlassSurface` 片元着色器折射 / 模糊 / 染色 / rim 高光），染色压低到 0.16（迷你 0.30），背景加柔和彩色光斑；容器改用 `SizedBox` 撑尺寸（`GlassSurface` 是 `RenderProxyBox`，尺寸跟随 child）；v1.1.3 又将玻璃背景与交互内容分层重绘、隐藏页面玻璃剔除捕获（见 6.3 节） |
 | 嵌套玻璃（选中透镜）在 g1455 下显示空洞 | g1455 会把玻璃区域从 backdrop 捕获中挖掉，玻璃上再放一块玻璃会看不到下层玻璃 | 选中透镜改为普通 `DecoratedBox` 白色渐变 + 高光边，不占用 g1455 玻璃槽位 |
 | 离屏 `flutter test` 里 `RenderRepaintBoundary.toImage` 在 g1455 捕获后挂起 | g1455 的 host 在帧后调用 `Picture.toImageSync` 捕获背景，测试环境的 `toImage` 与之冲突 | 该问题只影响 widget 测试截图，真机 / 正式包不受影响；静态检查与 `flutter build apk --release` 通过 |
 | 播放时主界面列表发卡（每 200ms 重建） | `PlayerController._onPosition` 每 200ms `notifyListeners()`，迷你播放器 / 歌曲列表等用 `ListenableBuilder(listenable: player)` 全部跟着重建，玻璃滤镜也被重建 | 新增 `positionListenable` 高频通道，只在歌词行切换时全量通知；播放页单独合并监听两个通知源；`LiquidGlass` 缓存 `ImageFilter` |
@@ -332,7 +337,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.2` / `versionCode 13`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.3` / `versionCode 14`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
@@ -342,4 +347,4 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
 - 桌面端（Windows / Linux）目前只有界面骨架：`just_audio` 需要接入 `just_audio_media_kit` 等后端，WebView 网页登录需要平台替代实现；
-- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），后续可考虑把播放页进度刷新也做更细粒度的局部重建、以及用 g1455 的 `GlassTabBar` 替出带拖拽 / 放大透镜的底栏。
+- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），v1.1.3 已把播放页进度刷新拆成局部重建（进度条单独监听位置与拖动）；后续可考虑用 g1455 的 `GlassTabBar` 做出带拖拽 / 放大透镜的底栏。

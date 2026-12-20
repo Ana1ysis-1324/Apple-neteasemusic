@@ -65,10 +65,11 @@ class SongsPage extends StatelessWidget {
         ),
       ),
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
-      body: ListenableBuilder(
-        listenable: player,
-        builder: (context, _) {
-          final curId = player.current?.id;
+      // 只监听「当前歌曲」变化：播放/暂停、进度、歌词切换等通知不再让整页重建。
+      body: ValueListenableBuilder<Song?>(
+        valueListenable: player.currentListenable,
+        builder: (context, song, _) {
+          final curId = song?.id;
           final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
           return CustomScrollView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),

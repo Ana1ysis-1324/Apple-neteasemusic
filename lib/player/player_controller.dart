@@ -42,6 +42,12 @@ class PlayerController extends ChangeNotifier {
   /// 只监听 `addListener` 的界面不会再因进度刷新每 200ms 重建一次，播放更流畅；
   /// 只有播放页的进度条 / 时间 / 歌词跟随监听这个 [ValueNotifier]。
   final ValueNotifier<Duration> positionListenable = ValueNotifier(Duration.zero);
+
+  /// 当前歌曲的低频通知：只在切歌时变化。
+  ///
+  /// 迷你播放器、歌曲列表、歌单页、搜索页只需要知道「当前是哪一首」，
+  /// 监听这个 notifier 后，播放/暂停、进度推进、歌词切换等通知都不会让它们重建。
+  final ValueNotifier<Song?> currentListenable = ValueNotifier<Song?>(null);
   Duration duration = Duration.zero;
   List<LyricLine> lyrics = [];
   int lyricIndex = -1;
@@ -54,6 +60,13 @@ class PlayerController extends ChangeNotifier {
   int _consecutiveFailures = 0;
 
   Song? get current => (index >= 0 && index < queue.length) ? queue[index] : null;
+
+  void _syncCurrent() {
+    final s = current;
+    if (!identical(currentListenable.value, s)) {
+      currentListenable.value = s;
+    }
+  }
 
   bool isLiked(int id) => liked.contains(id);
 
@@ -88,6 +101,7 @@ class PlayerController extends ChangeNotifier {
     queue = List<Song>.of(songs);
     index = start.clamp(0, queue.length - 1);
     _consecutiveFailures = 0;
+    _syncCurrent();
     notifyListeners();
     await _loadCurrent();
   }
@@ -282,6 +296,7 @@ class PlayerController extends ChangeNotifier {
       nextIndex = (index + delta + queue.length) % queue.length;
     }
     index = nextIndex;
+    _syncCurrent();
     notifyListeners();
     unawaited(_loadCurrent());
   }
@@ -330,6 +345,7 @@ class PlayerController extends ChangeNotifier {
       s.cancel();
     }
     positionListenable.dispose();
+    currentListenable.dispose();
     _player.dispose();
     super.dispose();
   }
