@@ -5,11 +5,13 @@ import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/meilox_ui.dart';
 import 'login_sheet.dart';
 import 'playlist_page.dart';
 import 'settings_page.dart';
 import 'songs_page.dart';
 
+/// MeiloX 风格「媒体库」页：账号信息 + 每日推荐 / 歌单列表。
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -24,6 +26,29 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _loading = false;
   String? _error;
   bool _dailyBusy = false;
+  bool _collapsed = false;
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey _playlistKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _api?.removeListener(_onApiChanged);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final collapsed = _scroll.offset > 64;
+    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+  }
 
   @override
   void didChangeDependencies() {
@@ -35,12 +60,6 @@ class _LibraryPageState extends State<LibraryPage> {
       _uid = -1;
       _sync();
     }
-  }
-
-  @override
-  void dispose() {
-    _api?.removeListener(_onApiChanged);
-    super.dispose();
   }
 
   void _onApiChanged() {
@@ -101,12 +120,18 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SettingsPage()),
+    );
   }
 
   Future<void> _openDaily() async {
     final api = _api;
     if (api == null || _dailyBusy) return;
+    if (!api.isLoggedIn) {
+      await _openLogin();
+      return;
+    }
     setState(() => _dailyBusy = true);
     try {
       final songs = await api.recommendSongs();
@@ -115,25 +140,44 @@ class _LibraryPageState extends State<LibraryPage> {
         showToast(context, '每日推荐暂时无法获取，请稍后再试');
         return;
       }
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => SongsPage(
-          title: '每日推荐',
-          songs: songs,
-          cover: songs.first.cover,
-          subtitle: '${songs.length} 首歌曲 · 每日更新',
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SongsPage(
+            title: '每日推荐',
+            songs: songs,
+            cover: songs.first.cover,
+            subtitle: '${songs.length} 首歌曲 · 每日更新',
+          ),
         ),
-      ));
+      );
     } catch (e) {
-      if (mounted) showToast(context, e is ApiException ? e.message : '获取每日推荐失败');
+      if (mounted) {
+        showToast(context, e is ApiException ? e.message : '获取每日推荐失败');
+      }
     } finally {
       if (mounted) setState(() => _dailyBusy = false);
     }
   }
 
+  void _scrollToPlaylists() {
+    final ctx = _playlistKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+        alignment: 0.12,
+      );
+    }
+  }
+
   void _openPlaylist(Playlist p) {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => PlaylistPage(id: p.id, initialName: p.name, initialCover: p.cover),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            PlaylistPage(id: p.id, initialName: p.name, initialCover: p.cover),
+      ),
+    );
   }
 
   @override
@@ -146,47 +190,76 @@ class _LibraryPageState extends State<LibraryPage> {
         if (!api.isLoggedIn) return _loggedOutView();
         final profile = api.profile;
         if (profile == null) {
-          return const Scaffold(backgroundColor: kBg, body: AppLoading(label: '正在同步账号…'));
+          return const Scaffold(
+            backgroundColor: mBg,
+            body: MeiloXLoading(label: '正在同步账号…'),
+          );
         }
         return _loggedInView(api, profile);
       },
     );
   }
 
+  Widget _header() {
+    return MeiloXSliverHeader(
+      title: '媒体库',
+      collapsed: _collapsed,
+      actions: [
+        MeiloXProfilePill(
+          onSourceTap: () {
+            final api = _api;
+            if (api == null || !api.isLoggedIn) {
+              _openLogin();
+            } else {
+              showToast(context, '当前音源：网易云音乐');
+            }
+          },
+          onProfileTap: _openSettings,
+        ),
+      ],
+    );
+  }
+
   Widget _loggedOutView() {
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: mBg,
       body: CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         slivers: [
-          SliverAppBar(
-            pinned: true,
-            backgroundColor: const Color(0xF0000000),
-            toolbarHeight: 58,
-            titleSpacing: 16,
-            title: const Text('资料库', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-          ),
+          _header(),
           SliverFillRemaining(
             hasScrollBody: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+              padding: const EdgeInsets.fromLTRB(24, 30, 24, 120),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.library_music_rounded, size: 64, color: kSub2),
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: const BoxDecoration(
+                      color: mFill,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.library_music_rounded, size: 38, color: mText2),
+                  ),
                   const SizedBox(height: 18),
-                  const Text('登录网易云音乐', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+                  const Text(
+                    '登录网易云音乐',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: mText),
+                  ),
                   const SizedBox(height: 8),
                   const Text(
                     '登录后可同步你的歌单、每日推荐与喜欢的音乐',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: kSub, height: 1.5),
+                    style: TextStyle(fontSize: 14, color: mText2, height: 1.5),
                   ),
-                  const SizedBox(height: 24),
-                  AppButton(label: '登录 / 注册', icon: Icons.qr_code_rounded, onTap: _openLogin),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: _openSettings,
-                    child: const Text('设置', style: TextStyle(fontSize: 14, color: kSub)),
+                  const SizedBox(height: 22),
+                  AppButton(
+                    label: '登录 / 注册',
+                    icon: Icons.language_rounded,
+                    onTap: _openLogin,
                   ),
                 ],
               ),
@@ -201,91 +274,154 @@ class _LibraryPageState extends State<LibraryPage> {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: mBg,
       body: RefreshIndicator(
-        color: kAccent,
-        backgroundColor: kCard,
+        color: mAccent,
+        backgroundColor: mBg,
         onRefresh: () async => _refresh(),
         child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           slivers: [
-            SliverAppBar(
-              pinned: true,
-              backgroundColor: const Color(0xF0000000),
-              toolbarHeight: 58,
-              titleSpacing: 16,
-              title: const Text('资料库', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.settings_rounded, size: 23, color: Colors.white),
-                  tooltip: '设置',
-                  onPressed: _openSettings,
+            _header(),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openSettings,
+                  child: Row(
+                    children: [
+                      ClipOval(
+                        child: NetImage(
+                          url: profile.avatarUrl,
+                          width: 58,
+                          height: 58,
+                          requestSize: 200,
+                          placeholderIconSize: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              profile.nickname,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                                color: mText,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            const Text(
+                              '网易云音乐账号',
+                              style: TextStyle(fontSize: 13, color: mText2),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: mText3, size: 24),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 4),
-              ],
+              ),
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Row(
                   children: [
-                    ClipOval(
-                      child: NetImage(url: profile.avatarUrl, width: 64, height: 64, requestSize: 200, placeholderIconSize: 26),
-                    ),
-                    const SizedBox(width: 14),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(profile.nickname, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 5),
-                          Row(
-                            children: [
-                              if (profile.vipType > 0)
-                                Container(
-                                  margin: const EdgeInsets.only(right: 6),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                  decoration: BoxDecoration(color: const Color(0xFFE8C27A), borderRadius: BorderRadius.circular(4)),
-                                  child: const Text('VIP', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF3B2A00), letterSpacing: 0.5)),
-                                ),
-                              Flexible(
-                                child: Text(
-                                  '网易云音乐 · ID ${profile.userId}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, color: kSub),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      child: _QuickTile(
+                        label: '每日推荐',
+                        sub: '符合你口味的新鲜好歌',
+                        icon: Icons.calendar_month_rounded,
+                        gradient: const [Color(0xFFFC4A3B), Color(0xFFD92D22)],
+                        foreground: Colors.white,
+                        busy: _dailyBusy,
+                        onTap: _openDaily,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _QuickTile(
+                        label: '我的歌单',
+                        sub: '${_playlists.length} 个歌单',
+                        icon: Icons.queue_music_rounded,
+                        gradient: const [Color(0xFFF5F5F7), Color(0xFFEDEDF2)],
+                        foreground: mText,
+                        onTap: _scrollToPlaylists,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            SliverToBoxAdapter(child: _dailyEntry()),
             SliverToBoxAdapter(
-              child: SectionHeader(
-                title: '我的歌单',
-                subtitle: _playlists.isEmpty ? null : '${_playlists.length} 个歌单',
+              child: KeyedSubtree(
+                key: _playlistKey,
+                child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '我的歌单',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: mText,
+                        ),
+                      ),
+                    ),
+                    if (_playlists.isNotEmpty)
+                      Text(
+                        '${_playlists.length} 个',
+                        style: const TextStyle(fontSize: 12.5, color: mText2),
+                      ),
+                  ],
+                ),
+              ),
               ),
             ),
             if (_loading && _playlists.isEmpty)
-              const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 24), child: AppLoading()))
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: MeiloXLoading(label: '正在同步歌单…'),
+                ),
+              )
             else if (_error != null && _playlists.isEmpty)
               SliverToBoxAdapter(
-                child: EmptyView(
-                  icon: Icons.cloud_off_rounded,
-                  title: '歌单加载失败',
-                  desc: _error,
-                  action: AppButton(label: '重试', icon: Icons.refresh_rounded, onTap: _refresh),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: MeiloXEmpty(
+                    icon: Icons.cloud_off_rounded,
+                    title: '歌单加载失败',
+                    desc: _error,
+                    action: AppButton(
+                      label: '重试',
+                      icon: Icons.refresh_rounded,
+                      onTap: _refresh,
+                    ),
+                  ),
                 ),
               )
             else if (_playlists.isEmpty)
               const SliverToBoxAdapter(
-                child: EmptyView(icon: Icons.library_music_outlined, title: '还没有歌单', desc: '在网易云音乐里创建或收藏歌单后会显示在这里'),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 36),
+                  child: MeiloXEmpty(
+                    icon: Icons.queue_music_rounded,
+                    title: '还没有歌单',
+                    desc: '在网易云音乐里创建歌单后会显示在这里',
+                  ),
+                ),
               )
             else
               SliverPadding(
@@ -294,63 +430,110 @@ class _LibraryPageState extends State<LibraryPage> {
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
                     crossAxisSpacing: 14,
-                    mainAxisSpacing: 18,
-                    childAspectRatio: 0.76,
+                    mainAxisSpacing: 20,
+                    childAspectRatio: 0.74,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (context, i) => PlaylistCard(playlist: _playlists[i], onTap: () => _openPlaylist(_playlists[i])),
+                    (context, i) => PlaylistCard(
+                      playlist: _playlists[i],
+                      onTap: () => _openPlaylist(_playlists[i]),
+                    ),
                     childCount: _playlists.length,
                   ),
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 28)),
+            SliverToBoxAdapter(
+              child: SizedBox(height: MeiloX.bottomInset(context)),
+            ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _dailyEntry() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-      child: Material(
-        color: kCard,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _dailyBusy ? null : _openDaily,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Row(
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({
+    required this.label,
+    required this.sub,
+    required this.icon,
+    required this.gradient,
+    required this.foreground,
+    required this.onTap,
+    this.busy = false,
+  });
+
+  final String label;
+  final String sub;
+  final IconData icon;
+  final List<Color> gradient;
+  final Color foreground;
+  final VoidCallback onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: busy ? null : onTap,
+      child: Container(
+        height: 94,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: gradient,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    gradient: const LinearGradient(colors: [Color(0xFFFB3B55), Color(0xFF9C1E39)]),
-                  ),
-                  child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('每日推荐', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                      SizedBox(height: 2),
-                      Text('根据你的口味每日更新', style: TextStyle(fontSize: 12.5, color: kSub)),
-                    ],
-                  ),
-                ),
-                if (_dailyBusy)
-                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white54))
+                Icon(icon, size: 18, color: foreground),
+                const Spacer(),
+                if (busy)
+                  SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: foreground,
+                    ),
+                  )
                 else
-                  const Icon(Icons.chevron_right_rounded, color: kSub2),
+                  Icon(Icons.arrow_forward_rounded, size: 17, color: foreground.withValues(alpha: 0.75)),
               ],
             ),
-          ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: foreground.withValues(alpha: 0.72),
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

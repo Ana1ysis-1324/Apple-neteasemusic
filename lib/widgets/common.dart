@@ -8,8 +8,20 @@ import '../theme.dart';
 void showToast(BuildContext context, String message) {
   final m = ScaffoldMessenger.maybeOf(context);
   if (m == null) return;
+  final route = ModalRoute.of(context);
+  final isRoot = route == null || route.isFirst;
+  // 主界面底部有液态玻璃导航与悬浮迷你播放器，提示条需要抬到它们上方。
+  final bottom = isRoot
+      ? MediaQuery.paddingOf(context).bottom + 8 + 60 + 8 + 50 + 12
+      : 16.0;
   m.hideCurrentSnackBar();
-  m.showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2)));
+  m.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      duration: const Duration(seconds: 2),
+      margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+    ),
+  );
 }
 
 /// 网络图片：圆角、占位、淡入、错误逐级回退（原图 → 备用 CDN 节点 → 图片代理 → 占位）
@@ -75,9 +87,9 @@ class _NetImageState extends State<NetImage> {
     final placeholder = Container(
       width: widget.width,
       height: widget.height,
-      color: kCard2,
+      color: mFill,
       alignment: Alignment.center,
-      child: Icon(Icons.music_note_rounded, color: kSub2, size: widget.placeholderIconSize),
+      child: Icon(Icons.music_note_rounded, color: mText3, size: widget.placeholderIconSize),
     );
     final urls = _candidates();
     if (urls.isEmpty) {
@@ -144,11 +156,11 @@ class SectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: mText)),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(subtitle!, style: const TextStyle(fontSize: 13, color: kSub)),
+                    child: Text(subtitle!, style: const TextStyle(fontSize: 13, color: mText2)),
                   ),
               ],
             ),
@@ -157,7 +169,7 @@ class SectionHeader extends StatelessWidget {
             TextButton(
               onPressed: onMore,
               style: TextButton.styleFrom(
-                foregroundColor: kAccent,
+                foregroundColor: mAccent,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -186,12 +198,12 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 52, color: kSub2),
-            const SizedBox(height: 16),
-            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Icon(icon, size: 48, color: mText3),
+            const SizedBox(height: 14),
+            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText)),
             if (desc != null) ...[
-              const SizedBox(height: 8),
-              Text(desc!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: kSub, height: 1.45)),
+              const SizedBox(height: 6),
+              Text(desc!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: mText2, height: 1.45)),
             ],
             if (action != null) ...[const SizedBox(height: 20), action!],
           ],
@@ -221,8 +233,8 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = primary ? kAccent : const Color(0x33FFFFFF);
-    final fg = Colors.white;
+    final bg = primary ? mAccent : mFill;
+    final fg = primary ? Colors.white : mText;
     final pad = small ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8) : const EdgeInsets.symmetric(horizontal: 22, vertical: 12);
     return Opacity(
       opacity: onTap == null || busy ? 0.6 : 1,
@@ -238,7 +250,7 @@ class AppButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (busy)
-                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
                 else if (icon != null)
                   Icon(icon, size: small ? 16 : 19, color: fg),
                 if (busy || icon != null) const SizedBox(width: 6),
@@ -288,8 +300,8 @@ class SongTile extends StatelessWidget {
               SizedBox(
                 width: 30,
                 child: isCurrent
-                    ? const Icon(Icons.graphic_eq_rounded, color: kAccent, size: 18)
-                    : Text('$number', style: const TextStyle(color: kSub, fontSize: 14.5, fontFeatures: [FontFeature.tabularFigures()])),
+                    ? const Icon(Icons.graphic_eq_rounded, color: mAccent, size: 18)
+                    : Text('$number', style: const TextStyle(color: mText2, fontSize: 14.5, fontFeatures: [FontFeature.tabularFigures()])),
               ),
             if (showCover) ...[
               NetImage(url: song.cover, width: 46, height: 46, radius: 6, requestSize: 120),
@@ -306,10 +318,10 @@ class SongTile extends StatelessWidget {
                     song.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: isCurrent ? kAccent : Colors.white, height: 1.25),
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: isCurrent ? mAccent : mText, height: 1.25),
                   ),
                   const SizedBox(height: 2),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: kSub, height: 1.25)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: mText2, height: 1.25)),
                 ],
               ),
             ),
@@ -318,7 +330,7 @@ class SongTile extends StatelessWidget {
             else
               Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: Text(fmtDuration(song.duration), style: const TextStyle(fontSize: 12.5, color: kSub, fontFeatures: [FontFeature.tabularFigures()])),
+                child: Text(fmtDuration(song.duration), style: const TextStyle(fontSize: 12.5, color: mText2, fontFeatures: [FontFeature.tabularFigures()])),
               ),
           ],
         ),
@@ -349,20 +361,20 @@ class PlaylistCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                NetImage(url: playlist.cover, radius: 10, requestSize: 400),
+                NetImage(url: playlist.cover, radius: 12, requestSize: 400),
                 if (playlist.playCount > 0)
                   Positioned(
-                    right: 6,
-                    bottom: 6,
+                    right: 7,
+                    top: 7,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                      decoration: BoxDecoration(color: const Color(0x80000000), borderRadius: BorderRadius.circular(6)),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(color: const Color(0x73000000), borderRadius: BorderRadius.circular(999)),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.headphones_rounded, size: 11, color: Colors.white),
-                          const SizedBox(width: 3),
-                          Text(fmtCount(playlist.playCount), style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w500)),
+                          const Icon(Icons.play_arrow_rounded, size: 12, color: Colors.white),
+                          const SizedBox(width: 2),
+                          Text(fmtCount(playlist.playCount), style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600, height: 1.1)),
                         ],
                       ),
                     ),
@@ -371,9 +383,9 @@ class PlaylistCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          Text(playlist.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.2)),
-          const SizedBox(height: 2),
-          Text(desc.isEmpty ? ' ' : desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: kSub, height: 1.2)),
+          Text(playlist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.25, color: mText)),
+          const SizedBox(height: 3),
+          Text(desc.isEmpty ? ' ' : desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.2, color: mText2, height: 1.2)),
         ],
       ),
     );
@@ -392,10 +404,10 @@ class AppLoading extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white70)),
+            const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4, color: mAccent)),
             if (label != null) ...[
               const SizedBox(height: 14),
-              Text(label!, style: const TextStyle(color: kSub, fontSize: 13.5)),
+              Text(label!, style: const TextStyle(color: mText2, fontSize: 13.5)),
             ],
           ],
         ),

@@ -1,6 +1,6 @@
 # 实现思路（Implementation Notes）
 
-本文记录「音乐」这个 Flutter 应用从零到可安装 APK 的完整实现思路：为什么这样分层、网易云接口与加密是怎么打通的、四种登录方式为什么都存在、播放器与 Apple Music 风格歌词怎么实现，以及构建、签名和验证流程。适合作为阅读源码时的导览。
+本文记录「音乐」这个 Flutter 应用从零到可安装 APK 的完整实现思路：为什么这样分层、网易云接口与加密是怎么打通的、四种登录方式为什么最终只保留一种、主界面如何按 MeiloX 浅色风格复刻、底部液态玻璃与播放器 / 模糊歌词怎么实现，以及构建、签名和验证流程。适合作为阅读源码时的导览。
 
 > 说明：项目仅用于个人学习 Flutter 与界面设计，音乐数据、账号与版权归网易云音乐及相关权利人所有。客户端不绕过 VIP / 版权限制，也不做任何破解。
 
@@ -10,7 +10,7 @@
 
 | 目标 | 说明 |
 | --- | --- |
-| 界面 | 以 Apple Music（iOS 深色模式）为视觉参考：纯黑背景、大标题、毛玻璃卡片、红色强调色 `#FA2D48` |
+| 界面 | v1.1.0 起主界面为 MeiloX / iOS 浅色风格：纯白背景、纯黑文字、iOS 红 `#FF453A` 强调色、大标题折叠导航栏、悬浮液态玻璃底栏；全屏播放页与网页登录页保留 Apple Music 深色风格（纯黑背景、`#FA2D48` 强调色、毛玻璃） |
 | 能力 | 登录网易云账号、听网易云的歌、拉取歌单 / 专辑 / 榜单 / 每日推荐、搜索、歌词同步 |
 | 跨平台 | 用 Flutter 编写，当前交付 Android APK，同时保留 iOS / Web / Linux 平台目录 |
 | 可维护 | 网络层、加密、状态、UI 分层清晰，新增页面不需要改协议代码 |
@@ -30,9 +30,9 @@
 ```
 ┌───────────────────────────────────────────────────────────────┐
 │                          UI 层（pages / widgets）              │
-│  首页 · 排行榜 · 搜索 · 资料库 · 歌单 · 歌曲列表 · 设置         │
-│  全屏播放页 now_playing_page · 歌词 AppleLyricsView            │
-│  迷你播放条 MiniPlayer · 通用组件 NetImage / SongTile ...       │
+│  根 Shell（液态玻璃底栏）· 首页 · 发现 · 搜索 · 媒体库 · 设置   │
+│  歌单 · 歌曲列表 · 全屏播放页 now_playing_page · 歌词视图       │
+│  迷你播放条 MiniPlayer · LiquidGlass · 通用组件 NetImage 等     │
 └───────────────▲──────────────────────────────▲────────────────┘
                 │ Watch / 调用方法               │ 读取状态
 ┌───────────────┴──────────────┐  ┌────────────┴────────────────┐
@@ -146,21 +146,57 @@
 
 ---
 
-## 6. Apple Music 风格界面
+## 6. 界面：MeiloX 浅色主界面 + 液态玻璃（v1.1.0）
 
-### 6.1 主题与整体布局
+v1.1.0 的主界面按 MeiloX 的浅色风格整体重做，底部导航用 Flutter 原生绘制能力仿制 Glasmio 的液态玻璃材质；全屏播放页与网页登录页仍保留 6.3 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
 
-`theme.dart` 定义统一的颜色与文本风格：
+- `buildLightTheme()`：主界面用。白底 `#FFFFFF`、分组底 `#F2F2F7`、文字 `#000000` / 次级 `#8E8E93` / 三级 `#C7C7CC`、分隔线 `#E5E5EA`、强调红 `#FF453A`、蓝 `#007AFF`；AppBar 白底黑字、无水波纹、红色开关与文本选区、白底圆角 22 弹窗、浅灰悬浮圆角 Toast。
+- `buildAppTheme()`：播放页 / 网页登录页用。纯黑背景、`#FA2D48` 强调红、毛玻璃配色（沿用 v1.0.x）。
+- 系统栏：主界面 `SystemUiMode.edgeToEdge` + 透明状态栏 + 深色图标 + 透明系统导航栏（`applySystemUi`）；`openNowPlaying` / `openWebLogin` 在 push 前切浅色图标与深色主题，`.whenComplete(applySystemUi)` 返回时恢复。这样浅色主界面与深色播放页能共存且互不污染。
 
-- 背景纯黑 `#000000`，卡片 `#1C1C1E` / `#2C2C2E`，强调红 `#FA2D48`（Apple Music 的标志性红）；
-- Material 3 深色主题，去掉默认水波纹的高亮感，按钮多为圆形半透明底；
-- `RootShell` 负责四个底部 Tab（现在就听 / 排行榜 / 搜索 / 资料库）和浮在底部的 `MiniPlayer`；二级页面（歌单、歌曲列表等）通过 `Navigator.push` 进入，并各自在 `bottomNavigationBar` 放一份 `MiniPlayer(safeBottom: true)`，保证任何页面都能看到当前播放并点击展开。
+### 6.1 主界面布局（MeiloX 复刻）
 
-### 6.2 迷你播放条
+参考 MeiloX 源码的尺寸常量与截图，独立用 Dart 实现，关键值（dp）：
 
-- 左侧 44×44 圆角封面 + 歌名 / 歌手两行文字，右侧播放 / 暂停 / 下一首；
-- 卡片为深灰圆角矩形，底部一条 2px 的红色进度线（按 `position / duration` 比例）；
-- 点击卡片展开全屏播放页；`safeBottom` 参数用于避让手势导航条。
+- **根 Shell（`root_shell.dart`）**：`IndexedStack` 四个页面（首页 / 发现 / 媒体库 / 设置），叠上悬浮的迷你播放器、液态玻璃导航胶囊与搜索圆钮。底栏：左右 `20dp`，导航胶囊高 `60dp` 圆角 `30dp`，距底部 `8dp`；导航胶囊右侧留出 `8dp` 间隙 + `60×60dp` 搜索圆钮（圆角 `30dp`）；迷你播放器与导航顶边间距 `8dp`。`MeiloX.bottomInset(context)` 统一计算「安全区 + 底栏 + 迷你播放器 + 间距」供各页列表底部留白与 Toast 避让。切 Tab / 搜索带 `HapticFeedback`。
+- **大标题折叠头部（`MeiloXSliverHeader`，`widgets/meilox_ui.dart`）**：`SliverAppBar(pinned, toolbarHeight 56, expandedHeight 126, centerTitle)`；展开时在下方显示 `34sp w800` 大标题（字距 `-0.8`），滚动 offset > 64 后大标题淡出、顶部出现 `BackdropFilter(blur 20)` + 半透明白底，并显示 `17sp w700` 居中紧凑标题。用 `AnimatedOpacity` 互斥显隐，避免两层标题重叠。
+- **顶栏合并胶囊（`MeiloXProfilePill`）**：白底高 `42dp` 圆角 `21dp`、细边框 + 轻投影；左侧 `queue_music_rounded` 25dp（音源），右侧 32dp 圆形头像（`NetImage`，无头像时灰底人形图标），点击分别提示当前音源 / 进入设置。
+- **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；「推荐歌单」「排行榜」标题 `20sp w700` + `230dp` 高横滑 `PlaylistCard`（宽 `146dp`）。
+- **发现（`charts_page.dart`）**：原排行榜页改为「发现」Tab，大标题 + 合并胶囊，加载 `toplist()` 后用 `SliverGrid` 2 / 3 / 4 列（宽 > 900 / > 600 / 其余）展示榜单卡片，卡片比例 `0.74`。
+- **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 歌单数量，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到「我的歌单」网格。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.0 (11)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
+- **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部 `Positioned.fill` 模糊封面（`ImageFilter.blur(55)` + 放大 1.25）+ 白色渐变遮罩，上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。
+
+### 6.2 液态玻璃（`widgets/glass.dart`）
+
+Glasmio 在 Android 上使用原生渲染管线（模糊 + 折射透镜 + Fresnel 高光 + 内阴影 + 细描边）。Flutter 侧没有直接对应的原语，所以用「模糊 + 饱和度矩阵 + 渐变染色 + 自绘高光/描边 + 投影」组合近似，全部由纯 Dart 实现，不依赖平台通道：
+
+```dart
+ClipRRect(
+  borderRadius: ...,
+  child: BackdropFilter(
+    filter: ImageFilter.compose(
+      outer: ColorFilter.matrix(_saturationMatrix(saturation)), // 提升饱和
+      inner: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma, tileMode: ImageFilter.tileMode.mirror),
+    ),
+    child: DecoratedBox(gradient 染色) + CustomPaint(_GlassSheenPainter) + child,
+  ),
+)
+```
+
+- `LiquidGlass` 参数：`borderRadius`（默认全圆角 999）、`blurSigma`、`saturation`、`tint`、`tintOpacity`、`shadow`、`borderStrength`、`padding`、`width/height`。
+- `_saturationMatrix(s)`：标准亮度权重（0.2126 / 0.7152 / 0.0722）构造 5×4 颜色矩阵，对模糊后的背景加饱和，使玻璃透出的颜色更通透（对应 Glasmio light 材质 `saturation 1.2` / dark `1.3`）。
+- 色彩与光影三层：
+  1. **染色**：`LinearGradient` 顶部 `tint × (tintOpacity + 0.12)` → 中部 `tint × tintOpacity` → 底部 `tint × (tintOpacity − 0.08)`（对应 Glasmio light 的白 0.2 级别，本实现取 0.56~0.74 适配浅色页面背景）；
+  2. **`_GlassSheenPainter`**：顶部白色高光渐变带、底部黑色内阴影渐变、右上 / 左上镜面斜向反光、外缘细暗线（depth 感）、内缘白色渐变描边（Fresnel 高光）；
+  3. **投影**：外容器两层 `BoxShadow`（`black α0.10, blur 22, offset (0,8), spread -4` 负责悬浮感；`black α0.05, blur 4, offset (0,1)` 负责边缘收紧）。
+- 应用位置：
+  - **导航胶囊**：`height 60, radius 30, blurSigma 18, saturation 1.25, tintOpacity 0.56`；四个 30dp 图标 + 10.5sp 标签，未选中黑色，选中红色 `#FF453A`，按压缩放 0.92。
+  - **选中透镜指示器 `_GlassIndicator`**：`52dp` 高、`radius 26`、`blurSigma 7`、`saturation 1.1`、`tint black 0.085`、`shadow false`、`borderStrength 0.55`——相对于导航胶囊更小更淡，形成「胶囊里浮着一块更明显的玻璃透镜」；`AnimatedPositioned` 340ms easeOutCubic 在 `slot = 导航胶囊宽 / 4` 间滑动。
+  - **搜索圆钮**：`60×60, radius 30` 同导航胶囊材质，中心 `search_rounded` 32dp。
+  - **迷你播放器 `MiniPlayerCapsule`**：`height 50, radius 25, blurSigma 18, tintOpacity 0.74`（更白以保证歌曲信息可读），36dp 圆角 5 封面 + 两行文字 + 34dp 播放 / 暂停与自绘下一首 `_SkipNextGlyph`（29×22 双三角 + 竖条，对应 `forward.end.fill`），整条点击 `openNowPlaying`。
+- **性能取舍**：不做逐帧折射与形变采样（Glasmio 的透镜折射依赖原生 shader），改用静态渐变高光模拟；`BackdropFilter` 只作用于底栏、指示器、迷你播放器、搜索钮与各页最多 3 个固定位置，不随滚动内容增减，避免多块大面积实时模糊拖慢列表；列表滚动使用 `RepaintBoundary` 隔开。
 
 ### 6.3 全屏播放页（`now_playing_page.dart`）
 
@@ -251,7 +287,12 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 | 歌词 golden 测试中文显示方框 | 组件内硬编码 `TextStyle`，未继承测试环境的中文字体 | 使用 `DefaultTextStyle.of(context).style.merge(...)` |
 | 歌词首句不高亮 | 播放位置在 0:00 时 `lyricIndex` 为 -1 | 渲染时把负索引钳制为 0 |
 | 旧播放页过于简单、缺少模糊歌词 | 参考 MeiloX 界面 | v1.0.8 重写播放页三页结构、自绘图标与逐行模糊歌词（独立实现） |
-| v1.0.8 控件尺寸/位置与参考不一致、缺少沉浸歌词 | 逐项对照 MeiloX 源码常量与截图 | v1.0.9 按源码 dp 值 1:1 重排全部控件，并实现 5 秒自动收起 / 点下方空白切换 / 滑动收放的沉浸式歌词 |
+| v1.0.9 控件尺寸/位置与参考不一致、缺少沉浸歌词 | 逐项对照 MeiloX 源码常量与截图 | v1.0.9 按源码 dp 值 1:1 重排全部控件，并实现 5 秒自动收起 / 点下方空白切换 / 滑动收放的沉浸式歌词 |
+| v1.1.0 主界面仍为深色、底栏为普通 Material 底栏 | 需求改为按 MeiloX 主界面复刻 + 液态玻璃底栏 | 新增 `glass.dart`（模糊 + 饱和度矩阵 + 染色 + 高光描边）与 `meilox_ui.dart`（大标题折叠头部 / 合并胶囊），重写根 Shell 为悬浮液态玻璃导航 + 搜索圆钮 + 迷你播放器，全部主界面页面改为浅色 MeiloX 风格，播放页/网页登录独立保留深色主题并在进出时切换系统栏图标 |
+| 首页推荐歌单卡高 206dp 时溢出 1px | 卡片内部固定间距大于列表高度 | 横向列表高度调为 230dp |
+| 滚动后大标题与紧凑小标题重叠 | `FlexibleSpaceBar` 两层标题同时显示 | 大标题 / 小标题用 `AnimatedOpacity(collapsed)` 互斥显隐 |
+| 迷你播放器压进导航胶囊 | 初始 `bottom` 少算一个间距 | 改为 `bottom = navTop + miniPlayerGap`（位于导航上方 8dp） |
+| 主路由 Toast 被底栏与迷你播放器挡住 | SnackBar 默认贴近底部 | `showToast` 在主路由时把底部 margin 抬高到 `安全区 + 8 + 60 + 8 + 50 + 12` |
 | Linux 桌面版无法构建 | `flutter_inappwebview` 依赖 WPE WebKit 开发库，apt 源缺失 | 改用 Flutter widget / golden 测试做界面验证；后续桌面端可替换 WebView 实现 |
 
 ---
@@ -259,8 +300,8 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 ## 9. 测试与验证方式
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
-- **Golden 渲染测试**：用 412×880 逻辑分辨率把关键页面（首页、播放页封面态、播放页歌词态、歌单页等）渲染为 PNG 逐张检查，中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`。歌词滚动、翻译、渐隐等视觉细节都通过它验证（测试文件不随仓库提交）；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.0.9` / `versionCode 10`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后）、发现、媒体库、设置、搜索、歌曲列表、歌单详情、以及液态玻璃组件在彩色背景上的模糊透色与高光效果。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`，真实封面通过临时 `NetImage.debugImages` 钩子注入（测试与钩子不随仓库提交）；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.0` / `versionCode 11`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
@@ -270,4 +311,4 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
 - 桌面端（Windows / Linux）目前只有界面骨架：`just_audio` 需要接入 `just_audio_media_kit` 等后端，WebView 网页登录需要平台替代实现；
-- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序。
+- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序；底部液态玻璃目前用 `BackdropFilter` + 渐变高光近似，后续可接入 Impeller 自定义着色器实现真正的折射 / 透镜形变。

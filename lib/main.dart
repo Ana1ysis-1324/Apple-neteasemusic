@@ -43,9 +43,9 @@ class AmApp extends StatelessWidget {
     return MaterialApp(
       title: '音乐',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      darkTheme: buildAppTheme(),
-      themeMode: ThemeMode.dark,
+      theme: buildLightTheme(),
+      darkTheme: buildLightTheme(),
+      themeMode: ThemeMode.light,
       scaffoldMessengerKey: rootMessengerKey,
       builder: (context, child) {
         return AppScope(

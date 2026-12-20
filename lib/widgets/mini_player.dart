@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
-import '../theme.dart';
-import '../widgets/common.dart';
 import '../pages/now_playing_page.dart';
+import '../theme.dart';
+import 'common.dart';
+import 'glass.dart';
+import 'meilox_ui.dart';
 
-/// 底部迷你播放条
-class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key, this.safeBottom = false});
-
-  /// 单独作为页面底栏使用时，为系统手势条留出底部安全距离
-  final bool safeBottom;
+/// MeiloX 风格的悬浮迷你播放器胶囊（高 50dp、白玻璃、大圆角）。
+class MiniPlayerCapsule extends StatelessWidget {
+  const MiniPlayerCapsule({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,114 +19,195 @@ class MiniPlayer extends StatelessWidget {
       builder: (context, _) {
         final song = player.current;
         if (song == null) return const SizedBox.shrink();
-        final dur = player.duration.inMilliseconds;
-        final prog = dur > 0
-            ? (player.position.inMilliseconds / dur).clamp(0.0, 1.0)
-            : 0.0;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            8,
-            6,
-            8,
-            2 + (safeBottom ? MediaQuery.paddingOf(context).bottom : 0),
-          ),
-          child: Material(
-            color: const Color(0xFF26262A),
-            borderRadius: BorderRadius.circular(12),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => openNowPlaying(context),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
-                    child: Row(
-                      children: [
-                        NetImage(
-                          url: song.cover,
-                          width: 42,
-                          height: 42,
-                          radius: 6,
-                          requestSize: 120,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                song.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                song.artistsText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: kSub,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            iconSize: 30,
-                            color: Colors.white,
-                            onPressed: player.loadingTrack
-                                ? null
-                                : player.toggle,
-                            icon: player.loadingTrack
-                                ? const Padding(
-                                    padding: EdgeInsets.all(11),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white70,
-                                    ),
-                                  )
-                                : Icon(
-                                    player.playing
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                  ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 40,
-                          height: 42,
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            iconSize: 28,
-                            color: Colors.white,
-                            onPressed: player.next,
-                            icon: const Icon(Icons.skip_next_rounded),
-                          ),
-                        ),
-                      ],
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openNowPlaying(context),
+          child: SizedBox(
+            height: MeiloX.miniPlayerHeight,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
+              blurSigma: 18,
+              tintOpacity: 0.74,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8, right: 8),
+                child: Row(
+                  children: [
+                    NetImage(
+                      url: song.cover,
+                      width: 36,
+                      height: 36,
+                      radius: 5,
+                      requestSize: 120,
                     ),
-                  ),
-                  LinearProgressIndicator(
-                    value: prog.toDouble(),
-                    minHeight: 2.2,
-                    backgroundColor: const Color(0x1FFFFFFF),
-                    valueColor: const AlwaysStoppedAnimation(kAccent),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            song.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: mText,
+                              height: 1.15,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            song.artistsText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w400,
+                              color: mText.withValues(alpha: 0.62),
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _MiniButton(
+                      onTap: player.loadingTrack ? null : () => player.toggle(),
+                      child: player.loadingTrack
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.2, color: mText),
+                            )
+                          : Icon(
+                              player.playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 34,
+                              color: mText,
+                            ),
+                    ),
+                    _MiniButton(
+                      onTap: () => player.next(),
+                      child: const _SkipNextGlyph(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// 参考 iOS `forward.end.fill`：双三角 + 竖条。
+class _SkipNextGlyph extends StatelessWidget {
+  const _SkipNextGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 29,
+      height: 22,
+      child: CustomPaint(painter: _SkipNextPainter()),
+    );
+  }
+}
+
+class _SkipNextPainter extends CustomPainter {
+  const _SkipNextPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = mText
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    final h = size.height;
+    final w = size.width;
+    final triW = 9.4;
+    final gap = 2.2;
+    final barW = 3.4;
+    final r = Radius.circular(1.4);
+    // 第一个三角
+    final p1 = Path()
+      ..moveTo(0.8, 1.2)
+      ..lineTo(0.8 + triW, h / 2)
+      ..lineTo(0.8, h - 1.2)
+      ..close();
+    canvas.drawPath(p1, p);
+    // 圆角缓冲：用圆点柔化三角尖与三个角
+    for (final o in [Offset(0.6, 0.9), Offset(0.6, h - 0.9), Offset(0.8 + triW, h / 2)]) {
+      canvas.drawCircle(o, 1.1, p);
+    }
+    // 第二个三角
+    final x2 = 0.8 + triW + gap;
+    final p2 = Path()
+      ..moveTo(x2, 1.2)
+      ..lineTo(x2 + triW, h / 2)
+      ..lineTo(x2, h - 1.2)
+      ..close();
+    canvas.drawPath(p2, p);
+    for (final o in [Offset(x2 - 0.2, 0.9), Offset(x2 - 0.2, h - 0.9), Offset(x2 + triW, h / 2)]) {
+      canvas.drawCircle(o, 1.1, p);
+    }
+    // 尾部竖条
+    final bar = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w - barW - 0.6, 1.4, barW, h - 2.8),
+      r,
+    );
+    canvas.drawRRect(bar, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _MiniButton extends StatelessWidget {
+  const _MiniButton({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+/// 独立页面底部使用的悬浮迷你播放器（左右 20dp 边距）。
+class MiniPlayer extends StatelessWidget {
+  const MiniPlayer({super.key, this.safeBottom = false});
+
+  /// 单独作为页面底栏使用时，为系统手势条留出底部安全距离。
+  final bool safeBottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = AppScope.of(context).player;
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        if (player.current == null) return const SizedBox.shrink();
+        final safe = safeBottom ? MediaQuery.paddingOf(context).bottom : 0.0;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            MeiloX.navSideMargin,
+            6,
+            MeiloX.navSideMargin,
+            10 + safe,
+          ),
+          child: const MiniPlayerCapsule(),
         );
       },
     );

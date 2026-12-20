@@ -8,6 +8,7 @@ import '../models.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/meilox_ui.dart';
 import '../widgets/mini_player.dart';
 
 class PlaylistPage extends StatefulWidget {
@@ -65,17 +66,29 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final d = _detail;
     if (d == null) {
       return Scaffold(
-        backgroundColor: kBg,
+        backgroundColor: mBg,
         appBar: AppBar(
+          backgroundColor: mBg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: Center(
+            child: IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
+              padding: EdgeInsets.zero,
+            ),
+          ),
           title: Text(
             widget.initialName ?? '歌单',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText),
           ),
         ),
         bottomNavigationBar: const MiniPlayer(safeBottom: true),
         body: _loading
-            ? const AppLoading(label: '正在加载歌单…')
-            : EmptyView(
+            ? const MeiloXLoading(label: '正在加载歌单…')
+            : MeiloXEmpty(
                 icon: Icons.cloud_off_rounded,
                 title: '歌单加载失败',
                 desc: _error,
@@ -91,32 +104,41 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final pl = d.playlist;
     final tracks = d.tracks;
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: mBg,
+      extendBody: true,
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
       body: ListenableBuilder(
         listenable: player,
         builder: (context, _) {
           final curId = player.current?.id;
           return CustomScrollView(
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             slivers: [
               SliverAppBar(
                 pinned: true,
-                backgroundColor: const Color(0xE6000000),
+                backgroundColor: mBg.withValues(alpha: 0.92),
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                leading: Center(
+                  child: IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
                 title: Text(
                   pl.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: mText),
                 ),
               ),
               SliverToBoxAdapter(child: _header(context, pl, tracks, player)),
               if (tracks.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: EmptyView(
+                  child: MeiloXEmpty(
                     icon: Icons.music_off_rounded,
                     title: '歌单里还没有歌曲',
                   ),
@@ -124,16 +146,26 @@ class _PlaylistPageState extends State<PlaylistPage> {
               else
                 SliverList.builder(
                   itemCount: tracks.length,
-                  itemBuilder: (_, i) => SongTile(
-                    song: tracks[i],
-                    number: i + 1,
-                    showCover: false,
-                    showAlbum: true,
-                    isCurrent: tracks[i].id == curId,
-                    onTap: () => player.playQueue(tracks, start: i),
+                  itemBuilder: (_, i) => Column(
+                    children: [
+                      SongTile(
+                        song: tracks[i],
+                        showCover: true,
+                        showAlbum: true,
+                        isCurrent: tracks[i].id == curId,
+                        onTap: () => player.playQueue(tracks, start: i),
+                      ),
+                      if (i < tracks.length - 1)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 74),
+                          child: Container(height: 0.5, color: mSeparator),
+                        ),
+                    ],
                   ),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 28)),
+              SliverToBoxAdapter(
+                child: SizedBox(height: 94 + MediaQuery.paddingOf(context).bottom),
+              ),
             ],
           );
         },
@@ -161,9 +193,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
               children: [
                 if (pl.cover.isNotEmpty)
                   ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                    imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
                     child: Transform.scale(
-                      scale: 1.3,
+                      scale: 1.25,
                       child: NetImage(
                         url: pl.cover,
                         requestSize: 200,
@@ -177,11 +209,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color(0xB3000000),
-                        Color(0xC8000000),
-                        Color(0xFF000000),
+                        Color(0x99FFFFFF),
+                        Color(0xCFFFFFFF),
+                        Color(0xFFFFFFFF),
                       ],
-                      stops: [0.0, 0.6, 1.0],
+                      stops: [0.0, 0.55, 1.0],
                     ),
                   ),
                 ),
@@ -189,26 +221,27 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+            padding: const EdgeInsets.fromLTRB(24, 6, 24, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        blurRadius: 30,
+                        color: Colors.black.withValues(alpha: 0.20),
+                        blurRadius: 26,
                         offset: const Offset(0, 12),
+                        spreadRadius: -8,
                       ),
                     ],
                   ),
                   child: NetImage(
                     url: pl.cover,
-                    width: 156,
-                    height: 156,
-                    radius: 12,
+                    width: 150,
+                    height: 150,
+                    radius: 14,
                     requestSize: 500,
                     placeholderIconSize: 40,
                   ),
@@ -220,10 +253,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 21,
+                    fontSize: 22,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
                     height: 1.25,
+                    color: mText,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -249,7 +283,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
-                          color: Colors.white70,
+                          color: mText,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -259,7 +293,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 const SizedBox(height: 4),
                 Text(
                   subParts.join(' · '),
-                  style: const TextStyle(fontSize: 12, color: kSub),
+                  style: const TextStyle(fontSize: 12, color: mText2),
                 ),
                 if (pl.description.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -270,7 +304,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12.5,
-                      color: Colors.white54,
+                      color: mText2,
                       height: 1.4,
                     ),
                   ),
@@ -282,9 +316,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     AppButton(
                       label: '播放',
                       icon: Icons.play_arrow_rounded,
-                      onTap: tracks.isEmpty
-                          ? null
-                          : () => player.playQueue(tracks),
+                      onTap: tracks.isEmpty ? null : () => player.playQueue(tracks),
                     ),
                     const SizedBox(width: 10),
                     AppButton(

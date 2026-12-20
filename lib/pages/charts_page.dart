@@ -4,8 +4,11 @@ import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/meilox_ui.dart';
 import 'playlist_page.dart';
+import 'settings_page.dart';
 
+/// MeiloX 风格「发现」页：大标题 + 双列歌单/榜单卡片网格。
 class ChartsPage extends StatefulWidget {
   const ChartsPage({super.key});
 
@@ -17,11 +20,27 @@ class _ChartsPageState extends State<ChartsPage> {
   List<Playlist>? _list;
   bool _loading = true;
   String? _error;
+  bool _collapsed = false;
+  final ScrollController _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final collapsed = _scroll.offset > 64;
+    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
   }
 
   Future<void> _load() async {
@@ -42,7 +61,9 @@ class _ChartsPageState extends State<ChartsPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        if (_list == null) _error = e is ApiException ? e.message : '加载失败，请检查网络后重试';
+        if (_list == null) {
+          _error = e is ApiException ? e.message : '加载失败，请检查网络后重试';
+        }
       });
       if (_list != null) showToast(context, '刷新失败，请稍后重试');
     }
@@ -50,28 +71,38 @@ class _ChartsPageState extends State<ChartsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
     return Scaffold(
-      backgroundColor: kBg,
+      backgroundColor: mBg,
       body: RefreshIndicator(
-        color: kAccent,
-        backgroundColor: kCard,
+        color: mAccent,
+        backgroundColor: mBg,
         onRefresh: _load,
         child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           slivers: [
-            const SliverAppBar(
-              pinned: true,
-              backgroundColor: Color(0xF0000000),
-              toolbarHeight: 58,
-              titleSpacing: 16,
-              title: Text('排行榜', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+            MeiloXSliverHeader(
+              title: '发现',
+              collapsed: _collapsed,
+              actions: [
+                MeiloXProfilePill(
+                  onProfileTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SettingsPage()),
+                  ),
+                ),
+              ],
             ),
             if (_loading && _list == null)
-              const SliverFillRemaining(hasScrollBody: false, child: AppLoading(label: '正在获取榜单…'))
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: MeiloXLoading(label: '正在获取榜单…'),
+              )
             else if (_list == null)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyView(
+                child: MeiloXEmpty(
                   icon: Icons.cloud_off_rounded,
                   title: '榜单加载失败',
                   desc: _error,
@@ -81,64 +112,68 @@ class _ChartsPageState extends State<ChartsPage> {
             else if (_list!.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyView(icon: Icons.leaderboard_outlined, title: '暂无榜单'),
+                child: MeiloXEmpty(icon: Icons.explore_outlined, title: '暂无内容'),
               )
             else ...[
-              const SliverToBoxAdapter(child: SizedBox(height: 6)),
-              SliverList.builder(
-                itemCount: _list!.length,
-                itemBuilder: (context, i) => _chartCard(context, _list![i]),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chartCard(BuildContext context, Playlist p) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      child: Material(
-        color: kCard,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => PlaylistPage(id: p.id, initialName: p.name, initialCover: p.cover),
-          )),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                NetImage(url: p.cover, width: 88, height: 88, radius: 10, requestSize: 300),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                      if (p.updateFrequency.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(p.updateFrequency, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: kSub)),
-                      ],
-                      const SizedBox(height: 4),
+                      const Expanded(
+                        child: Text(
+                          '排行榜',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: mText,
+                          ),
+                        ),
+                      ),
                       Text(
-                        p.playCount > 0 ? '${p.trackCount} 首歌曲 · ${fmtCount(p.playCount)}次播放' : '${p.trackCount} 首歌曲',
-                        style: const TextStyle(fontSize: 12.5, color: kSub2),
+                        '${_list!.length} 个榜单',
+                        style: const TextStyle(fontSize: 12.5, color: mText2),
                       ),
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.only(right: 4),
-                  child: Icon(Icons.chevron_right_rounded, color: kSub2),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 20,
+                    childAspectRatio: 0.74,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) {
+                      final p = _list![i];
+                      return PlaylistCard(
+                        playlist: p,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PlaylistPage(
+                              id: p.id,
+                              initialName: p.name,
+                              initialCover: p.cover,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    childCount: _list!.length,
+                  ),
                 ),
-              ],
-            ),
-          ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: MeiloX.bottomInset(context)),
+              ),
+            ],
+          ],
         ),
       ),
     );

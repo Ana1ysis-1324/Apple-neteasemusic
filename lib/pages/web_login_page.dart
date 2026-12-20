@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../app_scope.dart';
@@ -15,8 +16,20 @@ bool get webLoginSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 /// 打开内置网页登录：加载网易云官方登录页，登录成功后自动读取 Cookie 并完成登录。
 Future<bool?> openWebLogin(BuildContext context) {
   return Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => const WebLoginPage()),
-  );
+    MaterialPageRoute(
+      builder: (_) => Theme(
+        data: buildAppTheme(),
+        child: const AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+          ),
+          child: WebLoginPage(),
+        ),
+      ),
+    ),
+  ).whenComplete(applySystemUi);
 }
 
 class WebLoginPage extends StatefulWidget {

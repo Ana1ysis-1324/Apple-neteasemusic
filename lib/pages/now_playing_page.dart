@@ -14,12 +14,18 @@ import '../widgets/lyrics_view.dart';
 import '../widgets/player_icons.dart';
 
 void openNowPlaying(BuildContext context) {
+  applyPlayerSystemUi();
   Navigator.of(context).push(
     PageRouteBuilder(
       opaque: true,
       transitionDuration: const Duration(milliseconds: 340),
       reverseTransitionDuration: const Duration(milliseconds: 280),
-      pageBuilder: (_, __, ___) => const NowPlayingPage(),
+      pageBuilder: (_, __, ___) {
+        return Theme(
+          data: buildAppTheme(),
+          child: const NowPlayingPage(),
+        );
+      },
       transitionsBuilder: (_, anim, __, child) => SlideTransition(
         position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
             .animate(
@@ -32,7 +38,7 @@ void openNowPlaying(BuildContext context) {
         child: child,
       ),
     ),
-  );
+  ).whenComplete(applySystemUi);
 }
 
 /// 播放页的三种页面：封面 / 歌词 / 播放队列（对应底部工具栏三个图标）

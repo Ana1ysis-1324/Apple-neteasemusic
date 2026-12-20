@@ -57,13 +57,104 @@ ThemeData buildAppTheme() {
   );
 }
 
+
+/// ---------- MeiloX 风格浅色主界面配色 ----------
+/// 参考 MeiloX 首页截图的纯白背景、纯黑文字与 iOS 红选中态。
+const mBg = Color(0xFFFFFFFF);
+const mGrouped = Color(0xFFF2F2F7);
+const mCard = Color(0xFFFFFFFF);
+const mText = Color(0xFF000000);
+const mText2 = Color(0xFF8E8E93);
+const mText3 = Color(0xFFC7C7CC);
+const mSeparator = Color(0xFFE5E5EA);
+const mFill = Color(0xFFF2F2F7);
+const mFill2 = Color(0xFFE9E9EE);
+const mAccent = Color(0xFFFF453A);
+const mBlue = Color(0xFF007AFF);
+
+ThemeData buildLightTheme() {
+  final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
+  final scheme = ColorScheme.fromSeed(seedColor: mAccent, brightness: Brightness.light).copyWith(
+    primary: mAccent,
+    onPrimary: Colors.white,
+    surface: mBg,
+    onSurface: mText,
+    onSurfaceVariant: mText2,
+    surfaceContainerHighest: mFill,
+    outline: mText3,
+  );
+  return base.copyWith(
+    colorScheme: scheme,
+    scaffoldBackgroundColor: mBg,
+    canvasColor: mBg,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: mBg,
+      foregroundColor: mText,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      centerTitle: false,
+      iconTheme: IconThemeData(color: mText),
+      titleTextStyle: TextStyle(color: mText, fontSize: 17, fontWeight: FontWeight.w600),
+    ),
+    textTheme: base.textTheme.apply(bodyColor: mText, displayColor: mText),
+    dividerColor: mSeparator,
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    hoverColor: Colors.transparent,
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: mAccent,
+      selectionColor: Color(0x33FF453A),
+      selectionHandleColor: mAccent,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: const Color(0xFF2C2C2E),
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? mAccent : const Color(0xFFE5E5EA)),
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: mCard,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      titleTextStyle: const TextStyle(color: mText, fontSize: 18, fontWeight: FontWeight.w700),
+      contentTextStyle: const TextStyle(color: mText2, fontSize: 14, height: 1.5),
+    ),
+  );
+}
+
 void applySystemUi() {
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  ));
+}
+
+/// 播放页固定为 Apple Music 深色风格，进入时切换为白色状态栏图标。
+void applyPlayerSystemUi() {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
     statusBarBrightness: Brightness.dark,
-    systemNavigationBarColor: Color(0xFF0A0A0A),
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
   ));
 }
 
