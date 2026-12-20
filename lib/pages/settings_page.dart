@@ -268,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _card(
                       child: Column(
                         children: [
-                          const _AboutRow('版本', '1.1.3 (14)'),
+                          const _AboutRow('版本', '1.1.4 (15)'),
                           const _InsetDivider(),
                           const _AboutRow('界面风格', 'MeiloX'),
                           const _InsetDivider(),

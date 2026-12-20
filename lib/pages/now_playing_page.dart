@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart' hide RepeatMode;
 
@@ -295,17 +293,19 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       duration: Duration(
                         milliseconds: footerVisible ? 240 : 180,
                       ),
-                      child: _Footer(
-                        player: player,
-                        dragMs: _dragMs,
-                        safeBottom: safeBottom,
-                        lyricsActive: _page == _PlayerPage.lyrics,
-                        queueActive: _page == _PlayerPage.queue,
-                        onPreview: _previewSeek,
-                        onCommit: () => _commitSeek(player),
-                        onCancel: _cancelSeek,
-                        onToggleLyrics: () => _togglePage(_PlayerPage.lyrics),
-                        onToggleQueue: () => _togglePage(_PlayerPage.queue),
+                      child: RepaintBoundary(
+                        child: _Footer(
+                          player: player,
+                          dragMs: _dragMs,
+                          safeBottom: safeBottom,
+                          lyricsActive: _page == _PlayerPage.lyrics,
+                          queueActive: _page == _PlayerPage.queue,
+                          onPreview: _previewSeek,
+                          onCommit: () => _commitSeek(player),
+                          onCancel: _cancelSeek,
+                          onToggleLyrics: () => _togglePage(_PlayerPage.lyrics),
+                          onToggleQueue: () => _togglePage(_PlayerPage.queue),
+                        ),
                       ),
                     ),
                   ),
@@ -327,12 +327,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     required double footerH,
   }) {
     final liked = player.isLiked(song.id);
-    return Padding(
-      padding: EdgeInsets.only(
-        top: safeTop + 38, // 拖拽条 18 + 4 + 间距 16
-        bottom: footerH,
-      ),
-      child: Column(
+    return RepaintBoundary(
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: safeTop + 38, // 拖拽条 18 + 4 + 间距 16
+          bottom: footerH,
+        ),
+        child: Column(
         children: [
           Expanded(
             child: LayoutBuilder(
@@ -430,6 +431,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ),
           const SizedBox(height: 24),
         ],
+      ),
       ),
     );
   }
@@ -552,7 +554,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             }
           }
 
-          return GestureDetector(
+          return RepaintBoundary(
+            child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTapUp: (d) {
               if (d.globalPosition.dy >= toggleTop) onToggleZoneTap();
@@ -582,6 +585,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 onToggleZoneTap: onToggleZoneTap,
               ),
             ),
+            ),
           );
         },
       ),
@@ -603,7 +607,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       left: 0,
       right: 0,
       bottom: footerH,
-      child: Column(
+      child: RepaintBoundary(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
@@ -706,6 +711,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -942,16 +948,20 @@ class _Footer extends StatelessWidget {
                     (durMs > 0 ? durMs : 0) -
                         (dragging ? dragValue.round() : position.inMilliseconds),
                   );
-                  return _ProgressRail(
-                    fraction: fraction,
-                    dragging: dragging,
-                    pos: pos,
-                    durMs: durMs,
-                    remainMs: remainMs,
-                    qualityLabel: player.qualityLabel,
-                    onPreview: onPreview,
-                    onCommit: onCommit,
-                    onCancel: onCancel,
+                  // 独立的 RepaintBoundary：200ms 一次的位置更新只重绘进度条这一小块，
+                  // 不会把整条底部控制区（乃至整页）标记为需要重绘。
+                  return RepaintBoundary(
+                    child: _ProgressRail(
+                      fraction: fraction,
+                      dragging: dragging,
+                      pos: pos,
+                      durMs: durMs,
+                      remainMs: remainMs,
+                      qualityLabel: player.qualityLabel,
+                      onPreview: onPreview,
+                      onCommit: onCommit,
+                      onCancel: onCancel,
+                    ),
                   );
                 },
               );
@@ -1434,33 +1444,6 @@ class _AmbientBackground extends StatelessWidget {
 
   final String cover;
 
-  // 缓存模糊滤镜实例：静态实例在重建时比较结果相等，背景图片不会被重新模糊。
-  static final ImageFilter _blur = ImageFilter.blur(sigmaX: 72, sigmaY: 72);
-
-  // 略微提高封面饱和度，让模糊背景更接近专辑色调
-  static const ColorFilter _saturation = ColorFilter.matrix(<double>[
-    1.08,
-    -0.08,
-    -0.01,
-    0,
-    0,
-    -0.02,
-    1.04,
-    -0.02,
-    0,
-    0,
-    -0.02,
-    -0.08,
-    1.10,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ]);
-
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
@@ -1468,19 +1451,18 @@ class _AmbientBackground extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (cover.isNotEmpty)
-            ColorFiltered(
-              colorFilter: _saturation,
-              child: ImageFiltered(
-                imageFilter: _blur,
-                child: Transform.scale(
-                  scale: 1.45,
-                  child: NetImage(
-                    url: cover,
-                    requestSize: 200,
-                    placeholderIconSize: 0,
-                  ),
-                ),
-              ),
+            // 背景只需要一团柔和的专辑色调：直接请求 64px 小图并用高质量插值放大铺满。
+            //
+            // 之前是对全屏大小的封面做 sigma=72 的高斯模糊（ImageFiltered）：
+            // 返回主界面时整页随路由下滑，每帧都要在设备分辨率上重新做一次全屏
+            // 高斯模糊（1080p 下 sigma 接近 200px），必然掉帧卡顿。小图放大由 GPU
+            // 双三次采样完成，视觉上几乎一致，开销可以忽略。
+            NetImage(
+              url: cover,
+              requestSize: 64,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
+              placeholderIconSize: 0,
             ),
           const DecoratedBox(
             decoration: BoxDecoration(

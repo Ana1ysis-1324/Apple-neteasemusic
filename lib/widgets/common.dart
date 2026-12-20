@@ -35,6 +35,7 @@ class NetImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.requestSize,
     this.placeholderIconSize = 22,
+    this.filterQuality,
   });
 
   final String url;
@@ -44,6 +45,10 @@ class NetImage extends StatefulWidget {
   final BoxFit fit;
   final int? requestSize;
   final double placeholderIconSize;
+
+  /// 缩放插值质量。占位为 null 时使用平台默认值；
+  /// 用在「超小图放大铺满」的模糊背景上时传 [FilterQuality.high] 可获得平滑渐变。
+  final FilterQuality? filterQuality;
 
   @override
   State<NetImage> createState() => _NetImageState();
@@ -129,6 +134,7 @@ class _NetImageState extends State<NetImage> {
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
+      filterQuality: widget.filterQuality ?? FilterQuality.medium,
       cacheWidth: _cacheWidth(context),
       gaplessPlayback: true,
       // 网易云 CDN 会拒绝无 UA 的请求；Web 端由浏览器处理

@@ -69,6 +69,17 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
   static const double _blurPerLine = 1.1;
   static const int _maxBlurDistance = 4;
 
+  /// 预先创建并复用各距离的模糊滤镜实例：
+  /// 避免每次歌词行重建都新建 ImageFilter，也便于引擎复用同一个 saveLayer 配置。
+  static final List<ImageFilter> _blurFilters = List<ImageFilter>.generate(
+    _maxBlurDistance + 1,
+    (d) => ImageFilter.blur(
+      sigmaX: d * _blurPerLine,
+      sigmaY: d * _blurPerLine,
+      tileMode: TileMode.decal,
+    ),
+  );
+
   final ScrollController _controller = ScrollController();
 
   List<double>? _offsets;
@@ -273,9 +284,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
               final distance = (i - active).abs().clamp(0, _maxBlurDistance);
               final alpha = isActive ? 1.0 : inactiveAlpha;
               final transAlpha = isActive ? 0.4 : alpha * 0.4;
-              final blur = (_browsing || distance == 0)
-                  ? 0.0
-                  : distance * _blurPerLine;
+              final blurred = !_browsing && distance > 0;
               final offsets = _offsets;
               final rowHeight = offsets != null && i + 1 < offsets.length
                   ? offsets[i + 1] - offsets[i]
@@ -315,13 +324,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
                 ),
               );
 
-              if (blur > 0.05) {
+              if (blurred) {
                 content = ImageFiltered(
-                  imageFilter: ImageFilter.blur(
-                    sigmaX: blur,
-                    sigmaY: blur,
-                    tileMode: TileMode.decal,
-                  ),
+                  imageFilter: _blurFilters[distance],
                   child: content,
                 );
               }
