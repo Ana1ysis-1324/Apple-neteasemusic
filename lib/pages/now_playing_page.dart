@@ -8,6 +8,7 @@ import '../models.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/cover_palette.dart';
 import '../widgets/lyrics_view.dart';
 import '../widgets/player_icons.dart';
 
@@ -1437,50 +1438,83 @@ class _ToolbarButton extends StatelessWidget {
   }
 }
 
-/* ============================ 动态模糊背景 ============================ */
+/* ============================ 封面主色渐变背景 ============================ */
 
-class _AmbientBackground extends StatelessWidget {
+/// 播放页背景：从封面提取一个主色调，生成干净锐利的深色渐变（顶部带色调 →
+/// 底部接近纯黑），不再把封面铺满全屏。
+///
+/// 之前用全屏封面（多次模糊小图上采样）做背景，画面糊、细节差；
+/// 现在背景只是两层颜色渐变，没有任何图像缩放或模糊 pass。
+class _AmbientBackground extends StatefulWidget {
   const _AmbientBackground({required this.cover});
 
   final String cover;
 
   @override
+  State<_AmbientBackground> createState() => _AmbientBackgroundState();
+}
+
+class _AmbientBackgroundState extends State<_AmbientBackground> {
+  Color? _tone;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AmbientBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover != widget.cover) _load();
+  }
+
+  void _load() {
+    final url = widget.cover;
+    final hit = CoverPalette.cached(url);
+    if (hit != null) {
+      _tone = hit;
+      return;
+    }
+    _tone = null;
+    if (url.isEmpty) return;
+    CoverPalette.colorOf(url).then((color) {
+      if (!mounted || widget.cover != url || color == null) return;
+      setState(() => _tone = color);
+    });
+  }
+
+  /// 把封面主色压成适合深色背景的色调（降低明度、限制饱和度范围）。
+  static LinearGradient _gradient(Color? tone) {
+    if (tone == null) {
+      return const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF2A2A2E), Color(0xFF1A1A1D), Color(0xFF09090B)],
+        stops: [0.0, 0.42, 1.0],
+      );
+    }
+    final hsl = HSLColor.fromColor(tone);
+    final hue = hsl.hue;
+    final sat = hsl.saturation.clamp(0.26, 0.62);
+    final top = HSLColor.fromAHSL(1, hue, sat, 0.24).toColor();
+    final mid = HSLColor.fromAHSL(1, hue, sat * 0.8, 0.125).toColor();
+    final bottom = HSLColor.fromAHSL(1, hue, sat * 0.55, 0.045).toColor();
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [top, mid, bottom],
+      stops: const [0.0, 0.42, 1.0],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (cover.isNotEmpty)
-            // 背景只需要一团柔和的专辑色调：直接请求 64px 小图并用高质量插值放大铺满。
-            //
-            // 之前是对全屏大小的封面做 sigma=72 的高斯模糊（ImageFiltered）：
-            // 返回主界面时整页随路由下滑，每帧都要在设备分辨率上重新做一次全屏
-            // 高斯模糊（1080p 下 sigma 接近 200px），必然掉帧卡顿。小图放大由 GPU
-            // 双三次采样完成，视觉上几乎一致，开销可以忽略。
-            NetImage(
-              url: cover,
-              requestSize: 64,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              placeholderIconSize: 0,
-            ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x66000000),
-                  Color(0x4D000000),
-                  Color(0x47000000),
-                  Color(0x8F000000),
-                  Color(0xE6000000),
-                ],
-                stops: [0.0, 0.22, 0.55, 0.82, 1.0],
-              ),
-            ),
-          ),
-        ],
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 480),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(gradient: _gradient(_tone)),
       ),
     );
   }
