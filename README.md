@@ -6,7 +6,7 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.1.5.apk`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.1.6.apk`）
 
 ## 一、已实现功能
 
@@ -16,6 +16,7 @@
   - **顶部**：主界面各页（首页 / 发现 / 媒体库 / 设置）的大标题栏滚动收起时变成一整块液态玻璃（覆盖状态栏 + 标题栏），下方滚过的 225×300 推荐卡、封面、榜单卡片会被折射并透出色彩；玻璃随收起进度通过 `presence` 渐入，展开静止时不绘制也不采样；歌单详情页、歌曲列表页的固定顶栏（`GlassBarBackground`）同样是真正透出下方封面的玻璃条。
   - **底部**：悬浮的液态玻璃导航胶囊（高 60dp）、60×60 搜索圆钮、50dp 迷你播放器使用更清透的 `GlassStyles.clear / mini` 预设（白色染色仅 0.16 / 0.30 + 模糊 7），滚动到下方的封面颜色明显透出；选中 Tab 是玻璃胶囊内一块更亮的白色凸起透镜（白渐变 + 高光边 + 柔光，300ms 滑动）；应用底色改为极淡环境渐变 + 顶部淡蓝紫 / 左下淡粉 / 右下淡青 / 中下淡金的柔和光斑，让玻璃在空白处也能透出色彩层次。
   - **玻璃分层与降耗（v1.1.3）**：导航胶囊与迷你播放器的玻璃背景做成静态底层，选中透镜滑动、按钮按压、播放/暂停、加载圈等内容动画放在独立的 `RepaintBoundary` 上层——动画只重绘那一小块，不再重跑玻璃着色器；隐藏 Tab 与被不透明路由完全盖住的页面（`TickerMode` 关闭）其玻璃 `presence` 自动置 0，不再占用 g1455 的背景捕获图集。
+- **系统媒体控制（v1.1.6）**：接入 `audio_service`，应用内播放状态同步到系统 MediaSession——状态栏控制中心 / 锁屏 / 通知栏的媒体面板会显示正在播放的歌曲、歌手与专辑封面，并可直接控制上一首 / 播放暂停 / 下一首 / 拖动进度 / 快进快退，也支持耳机线控与蓝牙按键；播放时以媒体前台服务运行，退到后台或锁屏不中断播放。
 - **播放页背景（v1.1.5）**：去掉铺满全屏的封面背景（之前无论是全屏高斯模糊还是 64px 小图放大都会糊成一团色块），改为从封面提取主色调生成干净锐利的深色渐变（顶部带色调 → 底部接近纯黑，切歌时 480ms 平滑过渡）；主色按 4bit/通道分桶、按「像素数 × 饱和度」加权并排除近黑/近白/灰像素，异步解码 24×24 小图后缓存复用，背景本身只是颜色渐变，没有图像缩放或模糊开销。
 - **播放页转场流畅度（v1.1.4）**：播放页背景不再对全屏封面做 sigma=72 的高斯模糊（返回主界面时整页下滑，每帧都要在设备分辨率上重做一次全屏模糊，是转场卡顿的主因），改为请求 64px 小图后用高质量插值放大铺满，视觉一致、开销几乎为零；播放页的封面 / 歌词 / 队列主体与底部控制区、进度条分别加 `RepaintBoundary`，进度每 200ms 刷新与滑动动画互不牵连；歌词行模糊滤镜按距离预建并复用（不再每次重建都新建 `ImageFilter`）。
 - **流畅度优化（v1.1.1 起，v1.1.3 加强）**：播放进度通知与状态通知拆分（`positionListenable`），并新增只在切歌时变化的 `currentListenable`——迷你播放器、歌曲列表、歌单页、搜索页只跟随「当前是哪一首」，播放/暂停、进度、歌词行切换不再重建它们；非活动 Tab 页缓存 widget 实例且关闭 Ticker，切 Tab 不再把已访问页面全部 rebuild，指示器滑动与玻璃分层（见上）；播放页只在外层监听低频状态、进度条单独监听位置与拖动（拖动不再整页 `setState`）；`NetImage` 按显示尺寸限制解码分辨率（`cacheWidth`）并缓存候选地址、去掉多余动画；模糊滤镜实例静态缓存；首页大标题折叠不再触发整页 `setState`。
@@ -38,7 +39,7 @@
 
 ## 二、安装使用（Android）
 
-1. 下载 Release 中的 `apple_music_netease-v1.1.5.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.1.6.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -50,7 +51,7 @@
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.1.5`（versionCode 16）
+- 版本：`1.1.6`（versionCode 17）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -121,7 +122,7 @@ ios/ web/ linux/             其他平台骨架
 
 ## 六、界面参考与致谢
 
-主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮；v1.1.1 参照 Apple Music 把顶部标题栏与底部导航 / 迷你播放器 / 搜索圆钮做成能透出背景的液态玻璃；v1.1.2 改用开源库 [g1455](https://github.com/PlugFox/g1455)（MIT）实现真正的液态玻璃——`GlassHost` 共享捕获 + `GlassSurface` 片元着色器（边缘折射 / 模糊 / 染色 / rim 高光）；v1.1.3 进一步优化底栏 / 迷你播放器点击切换的流畅度（页面缓存、玻璃与内容分层重绘、细分通知、隐藏玻璃剔除捕获）；v1.1.4 优化播放页返回主界面的转场流畅度（低分辨率背景替换全屏高斯模糊、播放页各区块独立重绘边界）；v1.1.5 把播放页背景换成封面主色深色渐变，不再出现糊掉的全屏封面。选型前也调研了 [whynotmake-it/flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)、[renancaraujo/liquido](https://github.com/renancaraujo/liquido) 等项目的实现思路（前者基于 BackdropFilter + shader，后者为逐像素多重采样的实验实现）；g1455 无需平台通道、按内容变化才捕获、在 Android Vulkan / GLES 与 Skia 上均有支持，故最终采用。本项目界面布局与交互思路参考 MeiloX，未复制其源码、字体或美术资源；自绘图标使用 Flutter Canvas 重新绘制。
+主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮；v1.1.1 参照 Apple Music 把顶部标题栏与底部导航 / 迷你播放器 / 搜索圆钮做成能透出背景的液态玻璃；v1.1.2 改用开源库 [g1455](https://github.com/PlugFox/g1455)（MIT）实现真正的液态玻璃——`GlassHost` 共享捕获 + `GlassSurface` 片元着色器（边缘折射 / 模糊 / 染色 / rim 高光）；v1.1.3 进一步优化底栏 / 迷你播放器点击切换的流畅度（页面缓存、玻璃与内容分层重绘、细分通知、隐藏玻璃剔除捕获）；v1.1.4 优化播放页返回主界面的转场流畅度（低分辨率背景替换全屏高斯模糊、播放页各区块独立重绘边界）；v1.1.5 把播放页背景换成封面主色深色渐变，不再出现糊掉的全屏封面；v1.1.6 接入系统 MediaSession（控制中心 / 锁屏 / 通知栏媒体控制）。选型前也调研了 [whynotmake-it/flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)、[renancaraujo/liquido](https://github.com/renancaraujo/liquido) 等项目的实现思路（前者基于 BackdropFilter + shader，后者为逐像素多重采样的实验实现）；g1455 无需平台通道、按内容变化才捕获、在 Android Vulkan / GLES 与 Skia 上均有支持，故最终采用。本项目界面布局与交互思路参考 MeiloX，未复制其源码、字体或美术资源；自绘图标使用 Flutter Canvas 重新绘制。
 
 ## 七、免责声明
 

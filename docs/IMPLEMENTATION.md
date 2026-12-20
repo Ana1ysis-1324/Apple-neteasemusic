@@ -146,9 +146,19 @@
 
 ---
 
+### 5.1 系统媒体控制（v1.1.6，`lib/player/media_session.dart`）
+
+系统状态栏「控制中心 / 媒体面板」、锁屏、通知栏和耳机/蓝牙按键都通过 Android 的 MediaSession 控制播放。应用使用开源库 `audio_service` 0.18.19 接入：
+
+- **桥接方式**：`PlayerMediaHandler extends BaseAudioHandler` 持有应用内的 `PlayerController`，不另起播放器——系统指令直接转发：`play → controller.play()`、`pause → controller.pause()`、`skipToNext → controller.next()`、`skipToPrevious → controller.previous()`、`seek / fastForward / rewind → controller.seek()`、`stop → 暂停并置 idle`。`PlayerController` 为此新增了幂等的 `play()` / `pause()` 与 `bufferedPosition` getter（`toggle()` 的恢复播放改为复用 `play()`）。
+- **状态同步**：监听 `PlayerController.currentListenable` 推送 `MediaItem`（标题、歌手、专辑、时长、封面），监听 `PlayerController` 的低频通知推送 `PlaybackState`（播放/暂停、loading/buffering/ready 三态、当前位置、已缓冲位置、上一首/播放暂停/下一首三个控件，`androidCompactActionIndices` 让通知栏紧凑模式显示这三个按钮，`systemActions` 声明可拖动进度与快进快退）。`stop()` 置 `_stopped` 停止上报，应用内再次播放时自动恢复。
+- **封面**：网易云 CDN 拒绝无 UA 请求，`audio_service` 自带下载不带 UA，因此在 Handler 里自己用 `http.get` + `User-Agent` 取 360px 封面存入临时目录，再以 `file://` 作为 `artUri` 交给系统（先同步文字信息、封面就绪后再更新一次，避免锁屏等待）。
+- **Android 配置**：`MainActivity` 改为继承 `AudioServiceFragmentActivity`（保留 FlutterFragmentActivity 能力供 inappwebview 使用，同时让服务与页面共享同一个 FlutterEngine）；`AndroidManifest.xml` 增加 `WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，注册 `com.ryanheise.audioservice.AudioService`（`foregroundServiceType="mediaPlayback"`，带 `MediaBrowserService` intent-filter）与 `MediaButtonReceiver`（`MEDIA_BUTTON`）；通知小图标使用自绘向量 `res/drawable/ic_stat_music.xml`（白色音符）。`AudioServiceConfig`：通道 id `com.applemusic.apple_music_netease.playback`、名称「音乐播放」、`androidStopForegroundOnPause: false`（Android 12+ 后台暂停后从锁屏/控制中心恢复播放不会触发前台服务重启限制）、快进/快退 15 秒。
+- **初始化**：`main()` 里创建 `PlayerController` 后 `await AudioService.init(builder: () => PlayerMediaHandler(player), config: ...)`，失败只打日志，不影响应用内播放。
+
 ## 6. 界面：MeiloX 浅色主界面 + 顶部/底部液态玻璃（v1.1.0 起）
 
-v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
+v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）；v1.1.6 接入 `audio_service` 系统媒体控制（见第 5 节）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
 
 - `buildLightTheme()`：主界面用。白底 `#FFFFFF`、分组底 `#F2F2F7`、文字 `#000000` / 次级 `#8E8E93` / 三级 `#C7C7CC`、分隔线 `#E5E5EA`、强调红 `#FF453A`、蓝 `#007AFF`；AppBar 白底黑字、无水波纹、红色开关与文本选区、白底圆角 22 弹窗、浅灰悬浮圆角 Toast。
 - `buildAppTheme()`：播放页 / 网页登录页用。纯黑背景、`#FA2D48` 强调红、毛玻璃配色（沿用 v1.0.x）。
@@ -164,7 +174,7 @@ v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标�
 - **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；「推荐歌单」「排行榜」标题 `20sp w700` + `230dp` 高横滑 `PlaylistCard`（宽 `146dp`）。
 - **发现（`charts_page.dart`）**：原排行榜页改为「发现」Tab，大标题 + 合并胶囊，加载 `toplist()` 后用 `SliverGrid` 2 / 3 / 4 列（宽 > 900 / > 600 / 其余）展示榜单卡片，卡片比例 `0.74`。
 - **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 歌单数量，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到「我的歌单」网格。
-- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.5 (16)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.6 (17)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
 - **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
 - **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部 `Positioned.fill` 模糊封面（`ImageFilter.blur(55)` + 放大 1.25）+ 白色渐变遮罩，上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
 
@@ -339,7 +349,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.5` / `versionCode 16`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.6` / `versionCode 17`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---

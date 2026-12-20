@@ -255,12 +255,31 @@ class PlayerController extends ChangeNotifier {
     if (_player.playing) {
       await _player.pause();
     } else {
-      if (_player.processingState == ProcessingState.completed) {
-        await _player.seek(Duration.zero);
-      }
-      unawaited(_player.play());
+      await play();
     }
   }
+
+  /// 继续播放（供系统媒体控制 / 通知栏 / 锁屏的播放键调用）。
+  ///
+  /// 与 [toggle] 不同：本来就处于播放状态时直接返回，不做暂停。
+  Future<void> play() async {
+    if (current == null || loadingTrack || _player.playing) return;
+    final st = _player.processingState;
+    // 音源尚未加载（idle）时交给正常的加载流程，不在这里强行 play。
+    if (st == ProcessingState.idle) return;
+    if (st == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
+    unawaited(_player.play());
+  }
+
+  /// 暂停播放（供系统媒体控制调用）。
+  Future<void> pause() async {
+    if (_player.playing) await _player.pause();
+  }
+
+  /// 已缓冲位置，供系统媒体进度条显示。
+  Duration get bufferedPosition => _player.bufferedPosition;
 
   Future<void> next() async {
     if (queue.isEmpty) return;

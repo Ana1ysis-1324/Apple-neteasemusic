@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api/netease_client.dart';
 import 'app_scope.dart';
 import 'pages/root_shell.dart';
+import 'player/media_session.dart';
 import 'player/player_controller.dart';
 import 'theme.dart';
 import 'widgets/glass.dart';
@@ -23,6 +25,25 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final api = NetEaseClient(prefs);
   final player = PlayerController(api);
+  // 系统媒体控制（通知栏 / 锁屏 / 控制中心媒体面板 / 耳机与蓝牙按键）。
+  // 初始化失败不影响应用本身播放，仅少掉系统控制入口。
+  try {
+    await AudioService.init(
+      builder: () => PlayerMediaHandler(player),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId:
+            'com.applemusic.apple_music_netease.playback',
+        androidNotificationChannelName: '音乐播放',
+        androidNotificationChannelDescription: '正在播放的歌曲与播放控制',
+        androidNotificationIcon: 'drawable/ic_stat_music',
+        androidStopForegroundOnPause: false,
+        fastForwardInterval: Duration(seconds: 15),
+        rewindInterval: Duration(seconds: 15),
+      ),
+    );
+  } catch (e) {
+    debugPrint('AudioService init failed: $e');
+  }
   player.onToast = (msg) {
     final m = rootMessengerKey.currentState;
     if (m == null) return;
