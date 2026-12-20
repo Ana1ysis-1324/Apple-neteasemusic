@@ -183,6 +183,7 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: mBg,
+      extendBody: true,
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
       body: SafeArea(
         bottom: false,
@@ -340,8 +341,9 @@ class _SearchPageState extends State<SearchPage> {
         desc: '输入歌曲、歌手或歌单名称',
       );
     }
+    final tail = 24 + MediaQuery.paddingOf(context).bottom + 66;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, tail),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         Row(
@@ -410,7 +412,7 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, _) {
         final curId = player.current?.id;
         return ListView.builder(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom + 66),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           itemCount: _songs.length,
           itemBuilder: (_, i) => SongTile(
@@ -450,7 +452,7 @@ class _SearchPageState extends State<SearchPage> {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 900 ? 4 : (w >= 600 ? 3 : 2);
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom + 66),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: cols,

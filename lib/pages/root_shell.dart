@@ -72,118 +72,160 @@ class _RootShellState extends State<RootShell> {
       ),
       child: Scaffold(
         backgroundColor: mBg,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: IndexedStack(
-                index: _tab,
-                children: [for (var i = 0; i < 4; i++) _page(i)],
-              ),
-            ),
-
-            // 悬浮迷你播放器：位于液态玻璃栏上方 8dp。
-            Positioned(
-              left: MeiloX.navSideMargin,
-              right: MeiloX.navSideMargin,
-              bottom: navTop + MeiloX.miniPlayerGap,
-              child: const MiniPlayerCapsule(),
-            ),
-
-            // 液态玻璃导航胶囊（左侧）+ 独立搜索圆钮（右侧）。
-            Positioned(
-              left: MeiloX.navSideMargin,
-              right: rightEdgeForNav,
-              bottom: navBottom,
-              height: MeiloX.navHeight,
-              child: LiquidGlass(
-                borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
-                blurSigma: 18,
-                tintOpacity: 0.56,
-                child: LayoutBuilder(
-                  builder: (context, cons) {
-                    final slot = cons.maxWidth / 4;
-                    return Stack(
-                      children: [
-                        AnimatedPositioned(
-                          duration: const Duration(milliseconds: 340),
-                          curve: Curves.easeOutCubic,
-                          left: _tab * slot,
-                          top: (MeiloX.navHeight - 52) / 2,
-                          width: slot,
-                          height: 52,
-                          child: _GlassIndicator(),
-                        ),
-                        Row(
-                          children: [
-                            _TabButton(
-                              label: '首页',
-                              icon: Icons.home_rounded,
-                              active: _tab == 0,
-                              onTap: () => _select(0),
-                            ),
-                            _TabButton(
-                              label: '发现',
-                              icon: Icons.explore_rounded,
-                              active: _tab == 1,
-                              onTap: () => _select(1),
-                            ),
-                            _TabButton(
-                              label: '媒体库',
-                              icon: Icons.library_music_rounded,
-                              active: _tab == 2,
-                              onTap: () => _select(2),
-                            ),
-                            _TabButton(
-                              label: '设置',
-                              icon: Icons.settings_rounded,
-                              active: _tab == 3,
-                              onTap: () => _select(3),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
+        body: BackdropGroup(
+          child: Stack(
+            children: [
+              // 底色：极淡的环境渐变，让顶部/底部液态玻璃能透出层次而不是纯白。
+              const Positioned.fill(child: _AppBackdrop()),
+              Positioned.fill(
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      TickerMode(
+                        enabled: i == _tab,
+                        child: RepaintBoundary(child: _page(i)),
+                      ),
+                  ],
                 ),
               ),
-            ),
-            Positioned(
-              right: MeiloX.navSideMargin,
-              bottom: navBottom,
-              width: MeiloX.searchSize,
-              height: MeiloX.searchSize,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _openSearch,
+
+              // 悬浮迷你播放器：位于液态玻璃栏上方 8dp。
+              Positioned(
+                left: MeiloX.navSideMargin,
+                right: MeiloX.navSideMargin,
+                bottom: navTop + MeiloX.miniPlayerGap,
+                child: const RepaintBoundary(child: MiniPlayerCapsule()),
+              ),
+
+              // 液态玻璃导航胶囊（左侧）+ 独立搜索圆钮（右侧）。
+              Positioned(
+                left: MeiloX.navSideMargin,
+                right: rightEdgeForNav,
+                bottom: navBottom,
+                height: MeiloX.navHeight,
                 child: LiquidGlass(
-                  borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
-                  blurSigma: 18,
-                  tintOpacity: 0.56,
-                  child: const Center(
-                    child: Icon(Icons.search_rounded, size: 32, color: mText),
+                  borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
+                  blurSigma: MeiloX.glassBlur,
+                  saturation: MeiloX.glassSaturation,
+                  tintOpacity: MeiloX.glassTint,
+                  grouped: true,
+                  child: LayoutBuilder(
+                    builder: (context, cons) {
+                      final slot = cons.maxWidth / 4;
+                      return Stack(
+                        children: [
+                          AnimatedPositioned(
+                            duration: const Duration(milliseconds: 340),
+                            curve: Curves.easeOutCubic,
+                            left: _tab * slot,
+                            top: (MeiloX.navHeight - 52) / 2,
+                            width: slot,
+                            height: 52,
+                            child: _GlassIndicator(),
+                          ),
+                          Row(
+                            children: [
+                              _TabButton(
+                                label: '首页',
+                                icon: Icons.home_rounded,
+                                active: _tab == 0,
+                                onTap: () => _select(0),
+                              ),
+                              _TabButton(
+                                label: '发现',
+                                icon: Icons.explore_rounded,
+                                active: _tab == 1,
+                                onTap: () => _select(1),
+                              ),
+                              _TabButton(
+                                label: '媒体库',
+                                icon: Icons.library_music_rounded,
+                                active: _tab == 2,
+                                onTap: () => _select(2),
+                              ),
+                              _TabButton(
+                                label: '设置',
+                                icon: Icons.settings_rounded,
+                                active: _tab == 3,
+                                onTap: () => _select(3),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
-            ),
-          ],
+              Positioned(
+                right: MeiloX.navSideMargin,
+                bottom: navBottom,
+                width: MeiloX.searchSize,
+                height: MeiloX.searchSize,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openSearch,
+                  child: LiquidGlass(
+                    borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
+                    blurSigma: MeiloX.glassBlur,
+                    saturation: MeiloX.glassSaturation,
+                    tintOpacity: MeiloX.glassTint,
+                    grouped: true,
+                    child: const Center(
+                      child: Icon(Icons.search_rounded, size: 32, color: mText),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 选中项背后的玻璃透镜：在导航材质上再叠加一层模糊与淡灰染色。
+/// 应用底色：极淡的环境渐变（顶部淡灰紫 → 白 → 底部淡暖灰），
+/// 让液态玻璃透出背景层次时更接近 Apple Music。
+class _AppBackdrop extends StatelessWidget {
+  const _AppBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    return const IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF1F0F6),
+              Color(0xFFFAFAFC),
+              Color(0xFFFFFFFF),
+              Color(0xFFF6F4EF),
+            ],
+            stops: [0.0, 0.24, 0.62, 1.0],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 选中项背后的玻璃透镜：导航胶囊内的第二层玻璃。
+/// 下方已是模糊过的材质，这里不再重复 `BackdropFilter`，只用更亮的白色染色
+/// 与高光描边形成「凸起的透镜」效果，省掉一次背景模糊。
 class _GlassIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LiquidGlass(
       borderRadius: BorderRadius.circular(26),
-      blurSigma: 7,
-      saturation: 1.1,
-      tint: const Color(0xFF000000),
-      tintOpacity: 0.085,
+      blur: false,
+      tint: Colors.white,
+      tintOpacity: 0.26,
       shadow: false,
-      borderStrength: 0.55,
+      borderStrength: 0.9,
       child: const SizedBox.expand(),
     );
   }

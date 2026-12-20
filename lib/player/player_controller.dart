@@ -35,6 +35,13 @@ class PlayerController extends ChangeNotifier {
   bool buffering = false;
   bool playing = false;
   Duration position = Duration.zero;
+
+  /// 播放位置的高频通知（约 5 次/秒，只随进度变化）。
+  ///
+  /// 与 [PlayerController] 本身的低频通知拆开：歌曲列表、主界面、迷你播放器等
+  /// 只监听 `addListener` 的界面不会再因进度刷新每 200ms 重建一次，播放更流畅；
+  /// 只有播放页的进度条 / 时间 / 歌词跟随监听这个 [ValueNotifier]。
+  final ValueNotifier<Duration> positionListenable = ValueNotifier(Duration.zero);
   Duration duration = Duration.zero;
   List<LyricLine> lyrics = [];
   int lyricIndex = -1;
@@ -93,6 +100,7 @@ class PlayerController extends ChangeNotifier {
     playing = false;
     buffering = false;
     position = Duration.zero;
+    positionListenable.value = Duration.zero;
     duration = Duration.zero;
     lyrics = [];
     lyricIndex = -1;
@@ -190,12 +198,13 @@ class PlayerController extends ChangeNotifier {
 
   void _onPlayerState(PlayerState s) {
     final wasPlaying = playing;
+    final wasBuffering = buffering;
     playing = s.playing && s.processingState != ProcessingState.completed;
     buffering = s.processingState == ProcessingState.loading || s.processingState == ProcessingState.buffering;
     if (s.processingState == ProcessingState.completed) {
       _handleCompleted();
     }
-    if (wasPlaying != playing || buffering) notifyListeners();
+    if (wasPlaying != playing || wasBuffering != buffering) notifyListeners();
   }
 
   void _handleCompleted() {
@@ -211,17 +220,20 @@ class PlayerController extends ChangeNotifier {
     } else {
       playing = false;
       position = duration;
+      positionListenable.value = duration;
       notifyListeners();
     }
   }
 
   void _onPosition(Duration p) {
     position = p;
+    positionListenable.value = p;
     final idx = _indexFor(p);
     if (idx != lyricIndex) {
+      // 仅歌词行切换时才做全量通知（低频），进度本身走 positionListenable。
       lyricIndex = idx;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   Future<void> toggle() async {
@@ -276,6 +288,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> seek(Duration d) async {
     position = d;
+    positionListenable.value = d;
     lyricIndex = _indexFor(d);
     notifyListeners();
     try {
@@ -316,6 +329,7 @@ class PlayerController extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    positionListenable.dispose();
     _player.dispose();
     super.dispose();
   }

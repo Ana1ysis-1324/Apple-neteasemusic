@@ -22,27 +22,13 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _inited = false;
   bool _fallback = true;
   bool _saving = false;
-  bool _collapsed = false;
   final ScrollController _scroll = ScrollController();
 
   @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_onScroll);
-  }
-
-  @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _urlCtrl.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final collapsed = _scroll.offset > 64;
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
   }
 
   @override
@@ -126,7 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
             slivers: [
               MeiloXSliverHeader(
                 title: '设置',
-                collapsed: _collapsed,
+                controller: _scroll,
                 showBack: !widget.isTab,
                 background: mGrouped,
               ),
@@ -282,7 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _card(
                       child: Column(
                         children: [
-                          const _AboutRow('版本', '1.1.0 (11)'),
+                          const _AboutRow('版本', '1.1.1 (12)'),
                           const _InsetDivider(),
                           const _AboutRow('界面风格', 'MeiloX'),
                           const _InsetDivider(),

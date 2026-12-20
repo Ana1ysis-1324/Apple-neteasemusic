@@ -6,12 +6,16 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.1.0.apk`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.1.1.apk`）
 
 ## 一、已实现功能
 
-- **主界面（v1.1.0，MeiloX 浅色复刻）**：整体切换为 MeiloX / iOS 浅色风格——纯白背景、纯黑文字、iOS 红 `#FF453A` 强调色、分组列表浅灰底；大标题导航栏（展开时大标题、滚动收起后淡出并显示居中紧凑标题）、顶栏右侧「音源 + 头像」合并胶囊；首页白底黑字问候语（按时间段自动切换 夜深了 / 早上好 / 中午好 / 下午好 / 晚上好）、225×300 圆角推荐卡片横滑（每日推荐自绘日历图标显示当日日期、心动模式）、「根据「歌名」为你推荐」三行一列横向分页歌曲流（右侧露出下一列 peek、48dp 封面、省略号更多按钮）、推荐歌单与排行榜横滑卡片。
-- **液态玻璃底栏（v1.1.0）**：底部导航不再使用 Material 底栏，改为悬浮的 **Liquid Glass 液态玻璃** 胶囊——`ClipRRect + BackdropFilter`（高斯模糊 + 饱和度增强矩阵）+ 白色渐变染色 + 自绘高光/内阴影/镜面反光/内外描边 + 柔和投影；胶囊内四个 Tab（首页 / 发现 / 媒体库 / 设置），选中项为 52dp 高的独立玻璃「透镜」指示器（`AnimatedPositioned` 340ms easeOutCubic 滑动）；右侧为独立 60×60 液态玻璃搜索圆钮；上方悬浮同材质迷你播放器（50dp 高）。边到边沉浸式（透明状态栏深色图标、透明系统导航栏）。
+- **主界面（v1.1.0 起，MeiloX 浅色复刻）**：整体切换为 MeiloX / iOS 浅色风格——纯白背景、纯黑文字、iOS 红 `#FF453A` 强调色、分组列表浅灰底；大标题导航栏（展开时大标题、滚动收起后淡出并显示居中紧凑标题）、顶栏右侧「音源 + 头像」合并胶囊；首页白底黑字问候语（按时间段自动切换 夜深了 / 早上好 / 中午好 / 下午好 / 晚上好）、225×300 圆角推荐卡片横滑（每日推荐自绘日历图标显示当日日期、心动模式）、「根据「歌名」为你推荐」三行一列横向分页歌曲流（右侧露出下一列 peek、48dp 封面、省略号更多按钮）、推荐歌单与排行榜横滑卡片。
+- **液态玻璃（v1.1.1：顶部 + 底部，参考 Apple Music）**：
+  - **顶部**：主界面各页（首页 / 发现 / 媒体库 / 设置）的大标题栏在滚动收起时变为一整块液态玻璃（覆盖状态栏 + 标题栏）——`BackdropFilter` 模糊 + 饱和度增强（1.65）+ 白色渐变染色，能透出下方滚过的卡片 / 封面的模糊色彩；玻璃随收起进度连续渐入，展开状态不创建模糊层（零开销）；底部带发丝高光边。歌单详情页、歌曲列表页的固定顶栏（`GlassBarBackground`）同样透出滚动内容。
+  - **底部**：悬浮的液态玻璃导航胶囊、60×60 搜索圆钮、50dp 迷你播放器，透出后方滚动的内容与底色；选中 Tab 为导航胶囊内的白色玻璃「透镜」指示器（`AnimatedPositioned` 340ms easeOutCubic 滑动，不再重复模糊背景）；应用底色带极淡的环境渐变（顶部淡灰紫 → 白 → 底部淡暖灰），玻璃能透出层次。
+  - **材质实现**：`ClipRRect + BackdropFilter`（高斯模糊 + 饱和度矩阵）+ 渐变染色 + 自绘高光 / 内阴影 / 镜面反光 / 内外描边 + 柔和投影；底部三块玻璃使用 `BackdropGroup` + `BackdropFilter.grouped` 共享同一次背景采样与模糊。
+- **流畅度优化（v1.1.1）**：播放进度通知与状态通知拆分（`positionListenable`）——歌曲列表、主界面、迷你播放器不再因进度刷新每 200ms 重建一次；玻璃滤镜按参数缓存复用；`NetImage` 按显示尺寸限制解码分辨率（`cacheWidth`）并缓存候选地址、去掉多余动画；非活动 Tab 关闭 Ticker 并加 `RepaintBoundary`；首页大标题折叠不再触发整页 `setState`。
 - **登录**：仅保留「网页登录」——在 App 内置浏览器中打开网易云官方登录页，使用手机号验证码 / 密码 / 扫码在官方页面完成登录，登录后自动读取 Cookie 并同步账号，登录态自动持久化。扫码接口、手机号接口等第三方直连方式容易被账号级风控（8821）拦截，因此不再提供。
 - **首页**（MeiloX 浅色风格）：问候语 + 「每日推荐 / 心动模式」两张 225×300 推荐卡 + 「根据「歌名」为你推荐」横向分页歌曲流 + 推荐歌单 / 排行榜横滑卡片，支持下拉刷新。
 - **发现（排行榜）**：原「排行榜」页并入「发现」Tab，2 / 3 / 4 列自适应歌单网格（卡片比例 0.74，右上角半透明播放量胶囊），进入即展示官方排行榜（云音乐飙升榜、新歌榜、热歌榜等）。
@@ -31,7 +35,7 @@
 
 ## 二、安装使用（Android）
 
-1. 下载 Release 中的 `apple_music_netease-v1.1.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.1.1.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -43,7 +47,7 @@
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.1.0`（versionCode 11）
+- 版本：`1.1.1`（versionCode 12）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -114,7 +118,7 @@ ios/ web/ linux/             其他平台骨架
 
 ## 六、界面参考与致谢
 
-主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮。本项目仅参考其界面布局与交互思路，全部代码为独立编写的 Flutter / Dart 实现，未复制其源码、字体或美术资源；自绘图标与液态玻璃高光/描边均使用 Flutter Canvas / BoxDecoration 重新绘制。
+主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮；v1.1.1 参照 Apple Music 把顶部标题栏与底部导航 / 迷你播放器 / 搜索圆钮做成能透出背景的液态玻璃。本项目仅参考其界面布局与交互思路，全部代码为独立编写的 Flutter / Dart 实现，未复制其源码、字体或美术资源；自绘图标与液态玻璃高光/描边均使用 Flutter Canvas / BoxDecoration 重新绘制。
 
 ## 七、免责声明
 

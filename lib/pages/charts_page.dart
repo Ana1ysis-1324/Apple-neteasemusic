@@ -20,27 +20,18 @@ class _ChartsPageState extends State<ChartsPage> {
   List<Playlist>? _list;
   bool _loading = true;
   String? _error;
-  bool _collapsed = false;
   final ScrollController _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final collapsed = _scroll.offset > 64;
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
   }
 
   Future<void> _load() async {
@@ -74,7 +65,7 @@ class _ChartsPageState extends State<ChartsPage> {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
     return Scaffold(
-      backgroundColor: mBg,
+      backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         color: mAccent,
         backgroundColor: mBg,
@@ -85,7 +76,7 @@ class _ChartsPageState extends State<ChartsPage> {
           slivers: [
             MeiloXSliverHeader(
               title: '发现',
-              collapsed: _collapsed,
+              controller: _scroll,
               actions: [
                 MeiloXProfilePill(
                   onProfileTap: () => Navigator.of(context).push(

@@ -26,28 +26,14 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _loading = false;
   String? _error;
   bool _dailyBusy = false;
-  bool _collapsed = false;
   final ScrollController _scroll = ScrollController();
   final GlobalKey _playlistKey = GlobalKey();
 
   @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_onScroll);
-  }
-
-  @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _api?.removeListener(_onApiChanged);
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final collapsed = _scroll.offset > 64;
-    if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
   }
 
   @override
@@ -191,7 +177,7 @@ class _LibraryPageState extends State<LibraryPage> {
         final profile = api.profile;
         if (profile == null) {
           return const Scaffold(
-            backgroundColor: mBg,
+            backgroundColor: Colors.transparent,
             body: MeiloXLoading(label: '正在同步账号…'),
           );
         }
@@ -203,7 +189,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _header() {
     return MeiloXSliverHeader(
       title: '媒体库',
-      collapsed: _collapsed,
+      controller: _scroll,
       actions: [
         MeiloXProfilePill(
           onSourceTap: () {
@@ -222,7 +208,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _loggedOutView() {
     return Scaffold(
-      backgroundColor: mBg,
+      backgroundColor: Colors.transparent,
       body: CustomScrollView(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -274,7 +260,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
     return Scaffold(
-      backgroundColor: mBg,
+      backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         color: mAccent,
         backgroundColor: mBg,

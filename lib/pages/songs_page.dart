@@ -43,11 +43,13 @@ class SongsPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: mBg,
       extendBody: true,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: mBg,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        flexibleSpace: const GlassBarBackground(opacity: 0.56),
         leading: Center(
           child: IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
@@ -67,12 +69,13 @@ class SongsPage extends StatelessWidget {
         listenable: player,
         builder: (context, _) {
           final curId = player.current?.id;
+          final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
           return CustomScrollView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+                  padding: EdgeInsets.fromLTRB(16, 6 + topInset, 16, 14),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

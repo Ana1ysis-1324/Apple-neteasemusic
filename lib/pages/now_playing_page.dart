@@ -193,7 +193,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         headerTop + _Dims.headerSize - _Dims.lyricViewportGap;
 
     return ListenableBuilder(
-      listenable: player,
+      // 播放页需要跟随播放进度刷新进度条 / 时间 / 歌词，
+      // 因此同时监听低频状态与高频位置两个通知源。
+      listenable: Listenable.merge([player, player.positionListenable]),
       builder: (context, _) {
         final song = player.current;
         if (song == null) {

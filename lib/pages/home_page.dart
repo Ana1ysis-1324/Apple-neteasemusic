@@ -31,22 +31,7 @@ class _HomePageState extends State<HomePage> {
   String? _error;
   bool _started = false;
   bool _wasLogged = false;
-  bool _collapsed = false;
   final ScrollController _scroll = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    final collapsed = _scroll.offset > 64;
-    if (collapsed != _collapsed) {
-      setState(() => _collapsed = collapsed);
-    }
-  }
 
   @override
   void didChangeDependencies() {
@@ -65,7 +50,6 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
-    _scroll.removeListener(_onScroll);
     _scroll.dispose();
     _api?.removeListener(_onApiChanged);
     super.dispose();
@@ -304,14 +288,14 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     if (_loading && _data == null) {
       return const Scaffold(
-        backgroundColor: mBg,
+        backgroundColor: Colors.transparent,
         body: MeiloXLoading(label: '正在为你加载…'),
       );
     }
     final d = _data;
     if (d == null) {
       return Scaffold(
-        backgroundColor: mBg,
+        backgroundColor: Colors.transparent,
         body: MeiloXEmpty(
           icon: Icons.cloud_off_rounded,
           title: '内容加载失败',
@@ -340,7 +324,7 @@ class _HomePageState extends State<HomePage> {
             : (d.recommend.length > 1 ? d.recommend[1].cover : ''));
 
     return Scaffold(
-      backgroundColor: mBg,
+      backgroundColor: Colors.transparent,
       body: RefreshIndicator(
         color: mAccent,
         backgroundColor: mBg,
@@ -353,7 +337,7 @@ class _HomePageState extends State<HomePage> {
           slivers: [
             MeiloXSliverHeader(
               title: '首页',
-              collapsed: _collapsed,
+              controller: _scroll,
               actions: [
                 MeiloXProfilePill(
                   onSourceTap: _onSourceTap,

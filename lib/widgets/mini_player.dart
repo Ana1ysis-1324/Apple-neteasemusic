@@ -26,8 +26,10 @@ class MiniPlayerCapsule extends StatelessWidget {
             height: MeiloX.miniPlayerHeight,
             child: LiquidGlass(
               borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
-              blurSigma: 18,
-              tintOpacity: 0.74,
+              blurSigma: MeiloX.glassBlur,
+              saturation: MeiloX.glassSaturation,
+              tintOpacity: MeiloX.miniGlassTint,
+              grouped: true,
               child: Padding(
                 padding: const EdgeInsets.only(left: 8, right: 8),
                 child: Row(

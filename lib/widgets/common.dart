@@ -51,35 +51,61 @@ class NetImage extends StatefulWidget {
 
 class _NetImageState extends State<NetImage> {
   int _attempt = 0;
+  List<String>? _urls;
+  String? _urlKey;
 
   @override
   void didUpdateWidget(covariant NetImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url || oldWidget.requestSize != widget.requestSize) {
       _attempt = 0;
+      _urls = null;
+      _urlKey = null;
     }
   }
 
-  /// 生成候选加载地址：原图 → 网易云备用节点 → 公共图片代理（仅移动/桌面端）
+  /// 生成候选加载地址：原图 → 网易云备用节点 → 公共图片代理（仅移动/桌面端）。
+  /// 结果按 url + requestSize 缓存，列表重建时不再重复解析字符串。
   List<String> _candidates() {
     final raw = widget.url;
     if (raw.isEmpty) return const [];
+    final key = '$raw|${widget.requestSize}';
+    if (_urlKey == key && _urls != null) return _urls!;
     final primary = widget.requestSize != null ? sizedPic(raw, widget.requestSize!) : raw;
     final list = <String>[primary];
-    if (kIsWeb) return list;
-    final uri = Uri.tryParse(primary);
-    if (uri == null) return list;
-    final host = uri.host.toLowerCase();
-    final isNetease = host == 'music.126.net' || host.endsWith('.music.126.net');
-    if (!isNetease) return list;
-    // 1) 同路径换到备用 CDN 节点（p1/p2/p3 在部分网络下会被 CDN 拒绝，p4 实测稳定）
-    if (!host.startsWith('p4.')) {
-      list.add(uri.replace(host: 'p4.music.126.net').toString());
+    if (!kIsWeb) {
+      final uri = Uri.tryParse(primary);
+      if (uri != null) {
+        final host = uri.host.toLowerCase();
+        final isNetease = host == 'music.126.net' || host.endsWith('.music.126.net');
+        if (isNetease) {
+          // 1) 同路径换到备用 CDN 节点（p1/p2/p3 在部分网络下会被 CDN 拒绝，p4 实测稳定）
+          if (!host.startsWith('p4.')) {
+            list.add(uri.replace(host: 'p4.music.126.net').toString());
+          }
+          // 2) 图片代理兜底（国内网络可能无法访问，仅作最后尝试）
+          final bare = primary.replaceFirst(RegExp(r'^https?://'), '');
+          list.add('https://images.weserv.nl/?url=${Uri.encodeComponent(bare)}');
+        }
+      }
     }
-    // 2) 图片代理兜底（国内网络可能无法访问，仅作最后尝试）
-    final bare = primary.replaceFirst(RegExp(r'^https?://'), '');
-    list.add('https://images.weserv.nl/?url=${Uri.encodeComponent(bare)}');
+    _urlKey = key;
+    _urls = list;
     return list;
+  }
+
+  /// 解码尺寸上限：按显示尺寸 × 设备像素比解码，避免 48dp 小封面解码整张 500px 大图，
+  /// 可明显降低内存占用与纹理上传开销、提升列表滚动流畅度。
+  int? _cacheWidth(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final w = widget.width;
+    final req = widget.requestSize;
+    if (w != null && w > 0) {
+      var px = (w * dpr).ceil();
+      if (req != null && px > req) px = req;
+      return px < 1 ? 1 : px;
+    }
+    return req;
   }
 
   @override
@@ -103,6 +129,7 @@ class _NetImageState extends State<NetImage> {
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
+      cacheWidth: _cacheWidth(context),
       gaplessPlayback: true,
       // 网易云 CDN 会拒绝无 UA 的请求；Web 端由浏览器处理
       headers: kIsWeb ? null : const {'User-Agent': kUserAgent},
@@ -120,9 +147,8 @@ class _NetImageState extends State<NetImage> {
         return placeholder;
       },
       frameBuilder: (_, image, frame, syncLoaded) {
-        if (syncLoaded) return image;
-        if (frame == null) return placeholder;
-        return AnimatedOpacity(opacity: 1, duration: const Duration(milliseconds: 220), child: image);
+        if (syncLoaded || frame != null) return image;
+        return placeholder;
       },
     );
     return _wrap(child);

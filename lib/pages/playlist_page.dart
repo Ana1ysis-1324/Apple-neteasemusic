@@ -116,10 +116,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
             slivers: [
               SliverAppBar(
                 pinned: true,
-                backgroundColor: mBg.withValues(alpha: 0.92),
+                backgroundColor: Colors.transparent,
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
                 scrolledUnderElevation: 0,
+                flexibleSpace: const GlassBarBackground(opacity: 0.52),
                 leading: Center(
                   child: IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),
