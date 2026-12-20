@@ -119,6 +119,7 @@ class _RootShellState extends State<RootShell> {
               bottom: navBottom,
               height: MeiloX.navHeight,
               child: Stack(
+                clipBehavior: Clip.none,
                 children: [
                   // 静态玻璃底层：选中指示器的滑动与按压缩放缓动只重绘上层，
                   // 不会再执行玻璃着色器或让玻璃表面重建。

@@ -33,6 +33,7 @@ class MiniPlayerCapsule extends StatelessWidget {
             height: MeiloX.miniPlayerHeight,
             child: Stack(
               fit: StackFit.expand,
+              clipBehavior: Clip.none,
               children: [
                 LiquidGlass(
                   borderRadius: BorderRadius.circular(MeiloX.miniPlayerHeight / 2),
