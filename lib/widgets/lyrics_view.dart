@@ -1,8 +1,15 @@
-/// Apple Music 风格滚动歌词
+/// Apple Music / MeiloX 风格滚动歌词
 ///
-/// 特点：左对齐、粗体大字号、当前行高亮（其余行随距离渐暗）、
-/// 行距紧凑、自动平滑滚动、上下渐隐、点击任意一行跳转到对应时间。
+/// 视觉规则（对齐 MeiloX 的歌词页）：
+/// - 左对齐、粗体大字号、行距紧凑；
+/// - 当前行纯白清晰，其余行随距离变暗并逐渐模糊（离当前行越远越模糊）；
+/// - 用户手动滑动时进入「浏览」状态：所有行变清晰、变亮且暂时不自动跟随，
+///   松手 5 秒后恢复自动滚动并重新模糊；
+/// - 点击任意一行跳转到对应时间；翻译行紧随原文。
 library;
+
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,9 +37,13 @@ class AppleLyricsView extends StatefulWidget {
 }
 
 class _AppleLyricsViewState extends State<AppleLyricsView> {
-  static const double _hPad = 30;
+  static const double _hPad = 28;
   static const double _vPad = 12;
-  static const double _align = 0.32; // 当前行位于歌词区域约 32% 高度处
+  static const double _align = 0.20; // 当前行位于歌词区域约 20% 高度处（对齐 MeiloX）
+  static const int _maxBlurDistance = 4;
+
+  /// 每远一行增加的模糊 sigma（逻辑像素）：0 / 1.15 / 2.3 / 3.45 / 4.6
+  static const double _blurPerLine = 1.15;
 
   final ScrollController _controller = ScrollController();
 
@@ -44,7 +55,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
   List<LyricLine>? _cachedLines;
   TextStyle? _cachedInherited;
 
-  DateTime _holdUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  /// 用户手动滑动浏览歌词中：暂时不做模糊、不自动跟随
+  bool _browsing = false;
+  Timer? _browseTimer;
   bool _jumpScheduled = false;
 
   @override
@@ -62,10 +75,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
       _scheduleJumpToActive();
       return;
     }
-    if (old.activeIndex != widget.activeIndex && widget.activeIndex >= 0) {
+    if (old.activeIndex != widget.activeIndex && widget.activeIndex >= 0 && !_browsing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (DateTime.now().isBefore(_holdUntil)) return;
+        if (!mounted || _browsing) return;
         _animateToIndex(widget.activeIndex);
       });
     }
@@ -73,6 +85,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
 
   @override
   void dispose() {
+    _browseTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -100,12 +113,23 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
   void _animateToIndex(int index, {bool force = false}) {
     if (!mounted || !_controller.hasClients) return;
     if (index < 0 || index >= widget.lines.length) return;
-    if (!force && DateTime.now().isBefore(_holdUntil)) return;
+    if (!force && _browsing) return;
     _controller.animateTo(
       _targetFor(index),
       duration: const Duration(milliseconds: 620),
       curve: Curves.easeInOutCubic,
     );
+  }
+
+  /// 用户开始手动滑动：切到浏览状态并重置 5 秒计时
+  void _beginBrowse() {
+    _browseTimer?.cancel();
+    if (!_browsing) setState(() => _browsing = true);
+    _browseTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      setState(() => _browsing = false);
+      _animateToIndex(widget.activeIndex);
+    });
   }
 
   void _measure(
@@ -123,18 +147,8 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
         identical(_cachedLines, widget.lines)) {
       return;
     }
-    final mainStyle = inherited.merge(
-      TextStyle(
-        fontSize: base,
-        height: 1.45,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.2,
-      ),
-    );
-    final transSize = base * 0.6;
-    final transStyle = inherited.merge(
-      TextStyle(fontSize: transSize, height: 1.4, fontWeight: FontWeight.w500),
-    );
+    final mainStyle = _mainStyle(inherited, base, Colors.white);
+    final transStyle = _transStyle(inherited, base, Colors.white);
 
     final offsets = <double>[];
     final heights = <double>[];
@@ -153,9 +167,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
           textDirection: TextDirection.ltr,
           textScaler: scaler,
         )..layout(maxWidth: contentWidth);
-        h += 2 + trTp.height;
+        h += 3 + trTp.height;
       }
-      final itemHeight = h + _vPad * 2 + 1.0; // 1px 余量，避免字体测量与实际渲染的亚像素差造成溢出
+      final itemHeight = h + _vPad * 2 + 1.0; // 1px 余量避免亚像素溢出
       heights.add(itemHeight);
       acc += itemHeight;
     }
@@ -168,11 +182,33 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
     _cachedLines = widget.lines;
   }
 
-  double _alphaFor(int distance, bool active) {
-    if (active) return 1.0;
-    if (distance == 1) return 0.50;
-    if (distance == 2) return 0.38;
-    return 0.30;
+  TextStyle _mainStyle(TextStyle inherited, double base, Color color) {
+    return inherited.merge(
+      TextStyle(
+        fontSize: base,
+        height: 1.22,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.1,
+        color: color,
+      ),
+    );
+  }
+
+  TextStyle _transStyle(TextStyle inherited, double base, Color color) {
+    return inherited.merge(
+      TextStyle(
+        fontSize: base * 0.64,
+        height: 1.25,
+        fontWeight: FontWeight.w500,
+        color: color,
+      ),
+    );
+  }
+
+  double _blurFor(int distance) {
+    if (_browsing || distance <= 0) return 0;
+    final d = distance.clamp(0, _maxBlurDistance);
+    return d * _blurPerLine;
   }
 
   @override
@@ -181,17 +217,21 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
-        final base = (width * 0.070).clamp(23.0, 34.0).toDouble();
+        final base = (width * 0.068).clamp(22.0, 31.0).toDouble();
         final scaler = MediaQuery.textScalerOf(context);
         final inherited = DefaultTextStyle.of(context).style;
         _measure(width, base, scaler, inherited);
 
-        final activeIndex = widget.activeIndex < 0 ? 0 : widget.activeIndex;
+        final activeIndex = (widget.activeIndex < 0 ? 0 : widget.activeIndex)
+            .clamp(0, widget.lines.isEmpty ? 0 : widget.lines.length - 1);
+
         final list = NotificationListener<ScrollNotification>(
           onNotification: (n) {
-            // 用户手动滑动时，暂时不要自动跳回当前歌词
+            // 手指拖动时进入浏览状态；动量滚动不重置
             if (n is ScrollStartNotification && n.dragDetails != null) {
-              _holdUntil = DateTime.now().add(const Duration(seconds: 5));
+              _beginBrowse();
+            } else if (n is ScrollUpdateNotification && n.dragDetails != null) {
+              _beginBrowse();
             }
             return false;
           },
@@ -202,94 +242,86 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
             ),
             padding: EdgeInsets.only(
               top: height * _align,
-              bottom: height * 0.62,
+              bottom: height * 0.60,
             ),
             itemCount: widget.lines.length,
             itemBuilder: (context, i) {
               final line = widget.lines[i];
               final active = i == activeIndex;
               final distance = (i - activeIndex).abs();
-              final alpha = _alphaFor(distance, active);
+              final alpha = active
+                  ? 1.0
+                  : (_browsing ? 0.82 : (distance == 1 ? 0.58 : (distance == 2 ? 0.49 : 0.39)));
+              final transAlpha = active
+                  ? 0.72
+                  : (_browsing ? 0.60 : alpha * 0.84);
+              final blur = _blurFor(distance);
               final itemHeight = _heights != null && i < _heights!.length
                   ? _heights![i]
                   : null;
+
+              Widget content = Padding(
+                padding: const EdgeInsets.fromLTRB(_hPad, _vPad, _hPad, _vPad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      line.text,
+                      textAlign: TextAlign.left,
+                      style: _mainStyle(
+                        inherited,
+                        base,
+                        Colors.white.withValues(alpha: alpha),
+                      ),
+                    ),
+                    if (line.translation.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          line.translation,
+                          textAlign: TextAlign.left,
+                          style: _transStyle(
+                            inherited,
+                            base,
+                            Colors.white.withValues(alpha: transAlpha),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+
+              if (blur > 0.15) {
+                content = ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: blur,
+                    sigmaY: blur,
+                    tileMode: TileMode.decal,
+                  ),
+                  child: content,
+                );
+              }
+
+              if (!active) {
+                content = Transform.scale(
+                  scale: 0.985,
+                  alignment: Alignment.centerLeft,
+                  child: content,
+                );
+              }
+
               return RepaintBoundary(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    _holdUntil = DateTime.now().add(const Duration(seconds: 2));
+                    _browseTimer?.cancel();
+                    if (_browsing) setState(() => _browsing = false);
                     widget.onSeek(line.time);
                     _animateToIndex(i, force: true);
                   },
-                  child: SizedBox(
-                    height: itemHeight,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _hPad,
-                        vertical: _vPad,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeOut,
-                            style: inherited.merge(
-                              TextStyle(
-                                fontSize: base,
-                                height: 1.45,
-                                fontWeight: active
-                                    ? FontWeight.w800
-                                    : FontWeight.w700,
-                                letterSpacing: 0.2,
-                                color: Colors.white.withValues(alpha: alpha),
-                                shadows: active
-                                    ? const [
-                                        Shadow(
-                                          color: Color(0x66000000),
-                                          blurRadius: 16,
-                                          offset: Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                            child: Text(line.text, textAlign: TextAlign.left),
-                          ),
-                          if (line.translation.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOut,
-                                style: inherited.merge(
-                                  TextStyle(
-                                    fontSize: base * 0.58,
-                                    height: 1.4,
-                                    fontWeight: active
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: Colors.white.withValues(
-                                      alpha: active
-                                          ? 0.82
-                                          : (alpha * 0.85)
-                                                .clamp(0.0, 0.70)
-                                                .toDouble(),
-                                    ),
-                                  ),
-                                ),
-                                child: Text(
-                                  line.translation,
-                                  textAlign: TextAlign.left,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  child: SizedBox(height: itemHeight, child: content),
                 ),
               );
             },
@@ -306,7 +338,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
               Colors.white,
               Colors.transparent,
             ],
-            stops: [0.0, 0.08, 0.86, 1.0],
+            stops: [0.0, 0.11, 0.88, 1.0],
           ).createShader(rect),
           blendMode: BlendMode.dstIn,
           child: list,

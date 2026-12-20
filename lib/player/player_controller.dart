@@ -39,6 +39,7 @@ class PlayerController extends ChangeNotifier {
   List<LyricLine> lyrics = [];
   int lyricIndex = -1;
   bool lyricLoading = false;
+  String qualityLevel = '';
   final Set<int> liked = {};
   void Function(String message)? onToast;
 
@@ -48,6 +49,30 @@ class PlayerController extends ChangeNotifier {
   Song? get current => (index >= 0 && index < queue.length) ? queue[index] : null;
 
   bool isLiked(int id) => liked.contains(id);
+
+  /// 当前歌曲音质标签（用于进度条下方的音质胶囊）
+  String get qualityLabel {
+    switch (qualityLevel) {
+      case 'standard':
+        return '标准';
+      case 'higher':
+        return '较高';
+      case 'exhigh':
+        return '高品质';
+      case 'lossless':
+        return '无损';
+      case 'hires':
+        return 'Hi-Res';
+      case 'jyeffect':
+        return '高清环绕声';
+      case 'sky':
+        return '沉浸环绕声';
+      case 'jymaster':
+        return '超清母带';
+      default:
+        return '高品质';
+    }
+  }
 
   /* ============================ 播放控制 ============================ */
 
@@ -72,6 +97,7 @@ class PlayerController extends ChangeNotifier {
     lyrics = [];
     lyricIndex = -1;
     lyricLoading = true;
+    qualityLevel = '';
     notifyListeners();
 
     unawaited(_loadLyrics(song.id, token));
@@ -99,6 +125,7 @@ class PlayerController extends ChangeNotifier {
         },
       ));
       if (token != _loadToken) return;
+      qualityLevel = src.level;
       loadingTrack = false;
       _consecutiveFailures = 0;
       notifyListeners();

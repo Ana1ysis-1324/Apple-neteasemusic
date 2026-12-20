@@ -6,7 +6,7 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.0.7.apk`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.0.8.apk`）
 
 ## 一、已实现功能
 
@@ -16,16 +16,16 @@
 - **排行榜**：官方榜单列表（云音乐飙升榜、新歌榜、热歌榜等），可进入榜单详情播放。
 - **歌单 / 专辑**：封面、创建者、标签、简介、歌曲列表，支持播放与随机播放。
 - **资料库**：账号资料、我的歌单、每日推荐歌曲。
-- **播放器**：底部迷你播放条（实时进度）、全屏播放页（模糊封面背景）、播放 / 暂停、上一首 / 下一首、随机播放、列表循环 / 单曲循环 / 关闭循环、拖动进度、喜欢歌曲、播放队列。
-- **歌词**：Apple Music 风格全屏滚动歌词——顶部缩略封面 + 歌名/歌手 + 星标与更多按钮、左对齐大号粗体、当前行纯白高亮、上下行按距离渐暗、上下边缘渐隐、自动平滑滚动；支持翻译歌词、点击任意歌词行跳转到对应时间；播放页进度条右侧显示剩余时间（如 `-3:43`）。
-- **播放页**：封面圆角 + 模糊封面背景、歌名/红色歌手名/专辑名左对齐、无底白色播放三角与双三角切歌键、底部歌词 / 喜欢 / 队列图标；底部迷你播放条带红色进度线。
+- **播放器**：底部迷你播放条（实时进度）、全屏播放页（专辑封面取色感的动态模糊背景 + 暗角渐变）；播放页参考 MeiloX / Apple Music 的 iOS 26 风格，分为**封面 / 歌词 / 播放队列**三页，页间通过底部工具栏切换；细长圆角进度条（拖动时加粗）、左侧已播 / 右侧剩余时间、居中音质胶囊（标准 / 较高 / 高品质 / 无损 / Hi-Res 等，随实际播放音质变化）、自绘双三角上一首 / 下一首与双竖条暂停按钮、底部歌词气泡 / 随机 / 队列图标（当前页带圆形高亮底）。
+- **歌词**：Apple Music / MeiloX 风格全屏滚动歌词——顶部缩略封面 + 歌名 / 歌手 + 星标与更多按钮；左对齐大号粗体、行距紧凑；当前行纯白清晰，上下行随距离**变暗并逐级高斯模糊**（越远越模糊），顶部与底部渐隐；自动平滑滚动到约 20% 高度的当前行；支持翻译歌词（小一号显示在原文下方）；手指滑动进入 5 秒「浏览」状态（所有歌词恢复清晰变亮、暂停自动跟随），松手 5 秒后自动回到当前行；点击任意歌词行跳转到对应时间。
+- **播放页**：封面页为大圆角封面 + 柔和投影，下方歌名（18 粗体）/ 歌手（17 常规）左对齐，右侧星标与更多按钮；点击封面或底部歌词气泡进入歌词页，点击队列图标进入「继续播放」队列页；歌曲切换时背景、封面与信息同步刷新。
 - **图标**：Apple Music 风格白底黑色双音符图标，支持 Android 8+ 自适应图标（白色背景 + 黑色音符前景）与 Android 13+ 主题图标（monochrome）。
 - **备用音源解析**：官方接口拿不到播放地址时，用可配置的 Meting 兼容解析服务兜底（默认 `https://api.injahow.cn/meting/?server=netease&type=url&id={id}`），可在「设置」里开关或替换成自建地址。
 - **存取与风控**：`SharedPreferences` 保存 Cookie、资料、搜索历史、设置；内存缓存歌单 / 歌词 / 榜单 / 首页；接口请求串行排队 + 风控退避重试，`eapi` 加密通道自动兜底。
 
 ## 二、安装使用（Android）
 
-1. 下载 Release 中的 `apple_music_netease-v1.0.7.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.0.8.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -37,7 +37,7 @@
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.0.7`（versionCode 8）
+- 版本：`1.0.8`（versionCode 9）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -81,9 +81,10 @@ lib/
     netease_client.dart      网页登录态校验与持久化、搜索/歌单/榜单/歌词/播放地址、队列与风控退避
   player/
     lyric.dart               LRC 歌词解析（多时间标签、翻译）
-    player_controller.dart   播放队列、循环/随机、进度、喜欢、失败自动下一首
+    player_controller.dart   播放队列、循环/随机/进度、音质标签、喜欢、失败自动下一首
   pages/                     首页、排行榜、搜索、资料库、歌单、歌曲列表、设置、登录弹层、全屏播放器
-  widgets/                   公共组件（NetImage、SongTile、PlaylistCard、迷你播放条等）
+  widgets/                   公共组件（NetImage、SongTile、PlaylistCard、迷你播放条、
+                             AppleLyricsView 模糊歌词、player_icons 自绘图标等）
 docs/
   IMPLEMENTATION.md          实现思路与源码导读（架构、协议加密、登录、播放器、歌词、构建）
 android/                     Android 工程（清单权限、启动黑屏主题、图标、release 签名配置）
@@ -99,6 +100,10 @@ ios/ web/ linux/             其他平台骨架
 - VIP / 版权受限歌曲的播放取决于账号权益，客户端不做任何绕过；无法获取地址时由备用解析音源兜底。
 - 播放能力（音频输出、后台切换、锁屏控制）请在 Android 真机验证；本仓库的自动化检查主要覆盖加密通道、接口调用与界面渲染。
 
-## 六、免责声明
+## 六、界面参考与致谢
+
+播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）与 Apple Music iOS 26 的设计：三页式播放器、封面模糊背景、逐级模糊歌词、进度条与音质胶囊、双三角切歌与双竖条暂停图标等。本项目仅参考其界面布局与交互思路，全部代码为独立编写的 Flutter / Dart 实现，未复制其源码、字体或美术资源；自绘图标使用 Flutter Canvas 重新绘制。
+
+## 七、免责声明
 
 本项目为个人学习 Flutter 与前端界面设计的练习作品，界面风格参考 Apple Music，音乐数据、账号体系与版权均归网易云音乐及相关权利人所有。请勿用于商业用途或大规模抓取，支持正版音乐。
