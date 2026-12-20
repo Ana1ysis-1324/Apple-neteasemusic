@@ -164,31 +164,41 @@
 
 ### 6.3 全屏播放页（`now_playing_page.dart`）
 
-v1.0.8 起按 MeiloX（Apple Music iOS 26 风格）重做了播放页，视觉与交互要点：
+v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusicDimensions`、`AppleMusicProgressSlider`、`PlayerControls`、`PlayerActionToolbar`、`Title` 与截图实测）**1:1 复刻**，单位为 dp：
 
-- **三页结构**：`_PlayerPage { cover, lyrics, queue }`，通过底部工具栏切换，切换时用 240ms 淡入过渡 + 顶部信息栏 `AnimatedSize` 展开 / 收起；再次点击当前工具图标或点击顶部小封面都会回到封面页。
-- **顶部拖拽条**：居中 48×4 圆角白条（白 32%），位于安全区下方；点击或向下拖动可收起页面，也支持系统返回。
-- **信息栏（歌词 / 队列页）**：`66×66` 圆角 10 缩略封面 + 两行文字（歌名 16 粗体、歌手 15 常规 72% 白），右侧星标（未喜欢为描边、喜欢为实心白）与「…」；点击缩略封面回到封面页，点击「…」进入队列页。整行内边距 `(26, 10, 14, 8)`，对齐 MeiloX `headerSize = 68 / headerTopInset = 42` 的比例。
-- **封面页**：`Expanded` 内居中放置正方形封面（边长 `min(可用宽, 可用高)`，上限 360–440，左右留 26），圆角 12 + 黑色 45% 投影（blur 34，Y 16）；下方信息行与进度区之间保持约 24–70dp 的留白（由底部控制区高度自然撑开，与参考图比例一致）；信息行歌名 18 粗体、歌手 17 常规 76% 白，右侧星标 / 更多；点击封面进入歌词页。
-- **底部进度区**（对齐参考图层级，自上而下）：
-  1. **进度条**：左右 28dp  inset，自绘无滑块圆角轨道：常态高 6.5dp、拖动时 10dp；未播放部分白 42%，已播放纯白，通过 `clipRRect` 保证已播放段右端平直、整体两端圆角；手势支持点按跳转与横向拖动预览（`DragStartBehavior.down`，按下即定位，松手才真正 `seek`）。
-  2. **时间与音质行**：高 24dp，左侧已播时间、右侧剩余时间（`-3:18`）字号 15 / w600 / 白 92% / 等宽数字（`FontFeature.tabularFigures`，避免进度跳动时文字抖动）；中间绝对居中放**音质胶囊**：白 9% 圆角 7 底，波形小图标 + 14sp 文字（白 68–74%），内容来自 `PlayerController.qualityLabel`（由解析到的 `TrackSource.level` 映射：标准 / 较高 / 高品质 / 无损 / Hi-Res / 高清环绕声 / 超清母带）。
-  3. **控制区**：左右 62dp inset，三键 `spaceBetween`——上一首、播放/暂停、下一首；图标全部为 `lib/widgets/player_icons.dart` 的 `CustomPainter` 自绘（双三角快退 / 快进 54dp、双竖条暂停 / 圆角三角播放 46dp），视觉与 SF Symbols 接近且不依赖字体授权；`_PressButton` 按下缩放到 0.88（110ms）；播放/暂停切换用 `AnimatedSwitcher` 缩放淡入（180ms），缓冲时在原位显示 28dp 圆形进度。
-  4. **工具栏**：左右 40dp inset，三个 48×48 热区：歌词气泡、随机（开启时红色）、播放队列；当前页图标放在 36×36 的白色 16% 圆形底上，并用实心气泡 / 列表图标表示选中，未选中为描边气泡 / 列表图标。
-- **播放队列页**：「继续播放 / 来自 播放队列 · 剩余 N 首」标题，列表从当前曲目开始；每行 44×44 圆角封面 + 两行文字 + 右侧三横线图标，当前曲目加粗，点击其他行直接切歌。
-- **背景（`_AmbientBackground`）**：封面图放大 1.45 倍 + `ImageFilter.blur(72, 72)` + 低饱和增强（约 1.08）形成「专辑色调的流体背景」，再叠加从顶部 40% 黑到中部 28%、底部 90% 黑的纵向渐变遮罩，既保留封面色调又保证白色文字可读。整个背景用 `RepaintBoundary` 隔离，只在切歌时才重绘。
-- **性能取舍**：相比 MeiloX 的网格着色器流体背景、逐帧 RenderEffect 与共享元素转场，这里用静态模糊图 + 渐变、离散的逐行模糊和轻量 `AnimatedSwitcher`，在保留观感的同时避免每帧 shader 计算；歌词行各自 `RepaintBoundary`，滚动与进度刷新时不会整层重绘。
+- **三页结构**：`_PlayerPage { cover, lyrics, queue }`，底部工具栏切换；再次点击当前工具图标或点击头部缩略封面回到封面页。
+- **顶部拖拽条**：`58×4dp` 白色 30% 胶囊，位于安全区下方 `18dp`；点击或向下拖动收起页面。
+- **歌词 / 队列页头部**：距安全区 `42dp`、左右各 `28.5dp`、高 `68dp`；`68×68dp` 圆角 `10dp` 封面 + `12dp` 间距；歌名 `16sp` 粗体行高 `20sp`、歌手 `15sp` 常规行高 `19sp` 白 40%；右侧星标（`24dp`）与更多（`22dp`）各 `34×34dp` 热区、间距 `12dp`，图标白 80%。
+- **封面页**：顶部留白 `安全区 + 38dp`（拖拽条 18+4+16）；封面区域 `Expanded` 内贴底居中，边长 `min(宽 − 52, 可用高)`，圆角 `12dp`、柔和投影；下方 `16dp` 后接高 `42dp` 的专辑信息行（左右 `28dp`，歌名 `18sp` 粗体行高 `21sp`、歌手 `17sp` 常规行高 `21sp` 白 40%，右侧同款星标 / 更多），再留 `24dp` 后进入底部控制区。
+- **底部控制区**（固定总高 `254dp + 底部安全区`，见 `_Footer` / `_Dims.footerBase`）：
+  1. **进度条**（`_ProgressRail`）：左右 `26dp`；触控高 `20dp`、画布高 `14dp`；轨道常态 `7dp`、按压 / 拖动 `12dp`，按压时整体 `1.05` 缩放、透明度 `0.6→0.8`；未播放段白色 50%、已播放纯白，圆角胶囊且已播放段右端平直；点按定位、横向拖动预览，松手才 `seek`。
+  2. **时间与音质行**：高 `22dp`、左右 `1dp`；时间 `11sp` w700 等宽数字（`tabularFigures`），已播 / `-剩余` 两端对齐，整行白 45%（按压 62%、缩放 1.05）；中间绝对居中**音质胶囊**：白 8%（`0x14FFFFFF`）底、圆角 `5dp`、内边距 `8×2dp`、`10dp` 波形图标 + `4dp` 间距 + `11sp` w500 文字（白 45%）。
+  3. **间隔** `34dp`。
+  4. **播放控制**：高 `64dp`，`Spacer(flex:4)` + 三个 `Expanded(flex:10)` 槽位（中心位于 23.7% / 50% / 76.3%，与 MeiloX 的 0.4:1:1:1:0.4 权重一致）；每个 `64dp` 圆形触区，按压时白色 10% 圆底（40ms 淡入 / 300ms 淡出）；自绘图标 `44dp`（`player_icons.dart`：双竖条暂停总宽约 `30dp`、双三角切歌整体约 `42×22dp`、圆角三角播放）；播放 / 暂停用 `AnimatedSwitcher` 缩放淡入，缓冲时替换为 `26dp` 进度圈。
+  5. **间隔** `34dp` + 工具栏内部上留白 `16dp`。
+  6. **工具栏**：左右 `24dp`，三个 `48×48dp` 触区 `spaceEvenly`；整行 `Opacity(0.5)`；歌词（`24dp`）、随机（`24dp` 图标）、队列（`22dp`）；**选中页 = `36dp` 实心白圆 + 图标 `BlendMode.clear` 抠空**（`AppleGlyphBadge`，露出后方模糊背景，对应 MeiloX 的 `BlendMode.DstOut`），未选中为白色图标。
+  7. 底部安全区 + `16dp`。
+- **沉浸式歌词（v1.0.9 新增）**：仅歌词页生效，状态 `_controlsVisible` 与 MeiloX 的 `stateContainer.controlsVisible` 一致：
+  - 播放中控制栏可见时，5 秒无操作自动收起（`_restartAutoHide`，对应 `PlayerLyricsControlsAutoHide`）；暂停时重新显示；
+  - 手指向下翻歌词（`scrollDelta > 10`）收起、向上翻（`< -10`）唤出；切换页面或点击歌词行时唤出；
+  - 点击下方区域（屏幕底部起 `控制区高度 + 60dp` 以内，对应 `tapAreaTop`）切换显隐；该区域内的歌词行不再触发跳转，而是由 `AppleLyricsView` 的 `toggleZoneTop / onToggleZoneTap` 优先接管（等价于 MeiloX 在 `PointerEventPass.Initial` 抢先处理抬手）；
+  - 控制区 `AnimatedSlide(Offset(0,1)) + AnimatedOpacity` 下滑淡出，但保持挂载以便 320ms 回弹；头部与拖拽条始终保留（与参考截图一致）；
+  - 歌词遮罩同步变化：控制栏可见时底部在控制区上方 15% 视口处开始渐隐；沉浸模式下该渐隐区间整体移出屏幕，歌词一直延伸到底部（对应 `appleMusicLyricsControlsFadeRange` 的 `shift 0→0.6` 位移）。
+- **播放队列页**：「继续播放 / 来自 播放队列 · 剩余 N 首」+ 列表，顶部让开头部 `lyricTop`、底部让开控制区；当前曲目加粗，点击切歌。
+- **背景**：封面放大 1.45 倍 + `ImageFilter.blur(72)` + 低饱和矩阵 + 纵向暗角渐变，`RepaintBoundary` 隔离。
+- **性能取舍**：静态模糊背景、离散逐行模糊、不复刻 MeiloX 的网格着色器 / 逐帧渲染；进度刷新只重建底栏组件，歌词行各自 `RepaintBoundary`。
 
 ### 6.4 歌词视图（`lib/widgets/lyrics_view.dart`）
 
-对应参考图里「当前行清晰、越远越模糊」的歌词效果：
+按 MeiloX `LyricScreen` / `PlayerLyricsView` 的默认值与实测数值实现：
 
-- **排版**：左对齐，`fontSize = (宽度 × 0.068).clamp(22, 31)`（412 宽约 28sp），行高 1.22，`FontWeight.w700`，字距 0.1；翻译行字号为主字号 0.64 倍、行高 1.25、w500，紧贴原文下方 3dp；每行上下各留 12dp，行距紧凑（与参考图约 76–80dp 的行距吻合）。
-- **清晰 / 模糊层次**：`_blurFor(distance)` 按与当前行的行距计算模糊强度，每远一行增加 1.15 逻辑像素的 sigma，最多 4 行（0 / 1.15 / 2.3 / 3.45 / 4.6）；用 `ImageFiltered(ImageFilter.blur(tileMode: TileMode.decal))` 包住整行（原文 + 翻译一起模糊）。留白 12dp 兼作模糊扩散的安全区，避免行边缘被裁切。距离越远同时越暗：当前行纯白（翻译 72%），相邻行 58%、两行 49%、更远 39%（翻译按 0.84 倍递减）。
-- **自动滚动**：用 `ListView` + 预计算偏移，当前行变化时 620ms `easeInOutCubic` 滚动，使当前行停在可视区域约 20% 高度处（`_align = 0.20`），与参考图当前行靠上的布局一致；`activeIndex < 0` 按 0 处理，保证第一句即高亮。
-- **手动浏览**：`NotificationListener` 捕获带 `dragDetails` 的 `ScrollStart / ScrollUpdate` 即进入 `_browsing` 状态——所有行模糊清零、亮度提高到 82% / 60% 并暂停自动跟随；松手 5 秒 Timer 到期后恢复模糊并用 620ms 动画滚回当前行。点击某行立即触发 `HapticFeedback.selectionClick()`、`onSeek(line.time)` 并滚到该行。
-- **渐隐与字体**：外层 `ShaderMask` 顶部 11% 淡入、底部 12% 淡出（`stops: [0, 0.11, 0.88, 1.0]`）；样式基于 `DefaultTextStyle.of(context)` 合并以正确继承测试 / 系统字体，测量用同一 `TextPainter` 缓存宽度、字号、缩放与行数据。
-- **性能**：模糊为离散档位（仅当前行变化时切换，不做逐帧模糊动画），每行 `RepaintBoundary`；`_measure` 在行数据 / 宽度 / 字体不变时直接复用缓存。
+- **视口**：歌词区域从 `头部顶 + 68 − 2dp` 开始一直铺到屏幕底部（控制栏叠加在其上），水平内缩共 `28dp`；顶部渐隐 `60dp`（`topFadeHeight = 60.dp`）。
+- **排版**：主歌词 `28sp`、`w700`、行高 `1.2em`、左对齐；翻译 `18sp`、`w700`、行高 `1.2em`、颜色为当前行白色 ×0.4、距原文 `2dp`；每行内边距上下各 `8dp`、水平 `16dp`（加外层 12dp = 28dp），行间再留 `1dp`；测量与渲染共用同一 `TextPainter` 规则。
+- **当前行定位**：当前行行顶固定在视口顶部 `48dp`（`lyricOffset = 48dp`，与参考截图逐像素核对：头部顶 76dp、歌词顶 142dp、当前行文字顶约 203dp）；自动滚动 `620ms easeInOutCubic`；`activeIndex < 0` 按 0 处理。
+- **清晰 / 模糊层次**：当前行纯白；其余行统一白色 30%（浏览态 55%），按与当前行距离逐级高斯模糊：`distance × 1.1dp` 逻辑 sigma（对应 MeiloX 3px 在 ~2.75x 屏幕上的观感），最多 4 行封顶；非当前行缩放 `0.98`，锚点左下角（`TransformOrigin(0, 1)`）；翻译随行一起模糊。
+- **手动浏览**：`NotificationListener` 捕获带 `dragDetails` 的 `ScrollStart / ScrollUpdate` 进入浏览态：模糊清零、亮度提升、暂停跟随；松手 5 秒后恢复并滚回当前行；同时向页面回报滚动方向以显隐控制栏。
+- **点击**：歌词行触发 `HapticFeedback.selectionClick()`、跳转、滚到该行并唤出控制栏；落在底部切换区内的点击改由 `onToggleZoneTap` 处理。
+- **性能**：逐行 `RepaintBoundary`；仅距离 >0 且非浏览时包 `ImageFiltered`；行高与偏移按宽度 / 字体 / 文本缓存。
 
 ### 6.5 登录弹层
 
@@ -241,6 +251,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 | 歌词 golden 测试中文显示方框 | 组件内硬编码 `TextStyle`，未继承测试环境的中文字体 | 使用 `DefaultTextStyle.of(context).style.merge(...)` |
 | 歌词首句不高亮 | 播放位置在 0:00 时 `lyricIndex` 为 -1 | 渲染时把负索引钳制为 0 |
 | 旧播放页过于简单、缺少模糊歌词 | 参考 MeiloX 界面 | v1.0.8 重写播放页三页结构、自绘图标与逐行模糊歌词（独立实现） |
+| v1.0.8 控件尺寸/位置与参考不一致、缺少沉浸歌词 | 逐项对照 MeiloX 源码常量与截图 | v1.0.9 按源码 dp 值 1:1 重排全部控件，并实现 5 秒自动收起 / 点下方空白切换 / 滑动收放的沉浸式歌词 |
 | Linux 桌面版无法构建 | `flutter_inappwebview` 依赖 WPE WebKit 开发库，apt 源缺失 | 改用 Flutter widget / golden 测试做界面验证；后续桌面端可替换 WebView 实现 |
 
 ---
@@ -249,7 +260,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 412×880 逻辑分辨率把关键页面（首页、播放页封面态、播放页歌词态、歌单页等）渲染为 PNG 逐张检查，中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`。歌词滚动、翻译、渐隐等视觉细节都通过它验证（测试文件不随仓库提交）；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.0.8` / `versionCode 9`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.0.9` / `versionCode 10`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
