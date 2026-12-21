@@ -53,6 +53,15 @@ class PlayerController extends ChangeNotifier {
   /// 等播放器真正开始出声（`ready`）后再开始淡入，避免网络缓冲把淡入吃掉。
   int? _pendingFadeInMs;
 
+  /// 等待 `ready` 的轮询兜底：个别机型状态流时序异常时也能启动淡入。
+  Timer? _fadeArmTimer;
+
+  /// 淡入 / 淡出时长（毫秒）。淡入给足 1 秒以上才能明显听到渐强。
+  static const int _fadeInTrackMs = 1200;
+  static const int _fadeInResumeMs = 700;
+  static const int _fadeOutPauseMs = 420;
+  static const int _fadeOutSwitchMs = 240;
+
   // 智能过渡：双播放器交叉淡化
   AudioPlayer? _xfadePlayer;
   int _xfadeNextIndex = -1;
@@ -80,7 +89,9 @@ class PlayerController extends ChangeNotifier {
   /// 与 [PlayerController] 本身的低频通知拆开：歌曲列表、主界面、迷你播放器等
   /// 只监听 `addListener` 的界面不会再因进度刷新每 200ms 重建一次，播放更流畅；
   /// 只有播放页的进度条 / 时间 / 歌词跟随监听这个 [ValueNotifier]。
-  final ValueNotifier<Duration> positionListenable = ValueNotifier(Duration.zero);
+  final ValueNotifier<Duration> positionListenable = ValueNotifier(
+    Duration.zero,
+  );
 
   /// 当前歌曲的低频通知：只在切歌时变化。
   ///
@@ -98,7 +109,8 @@ class PlayerController extends ChangeNotifier {
   int _loadToken = 0;
   int _consecutiveFailures = 0;
 
-  Song? get current => (index >= 0 && index < queue.length) ? queue[index] : null;
+  Song? get current =>
+      (index >= 0 && index < queue.length) ? queue[index] : null;
 
   void _syncCurrent() {
     final s = current;
@@ -118,10 +130,12 @@ class PlayerController extends ChangeNotifier {
     _playerSubs.clear();
     _playerSubs.add(_player.playerStateStream.listen(_onPlayerState));
     _playerSubs.add(_player.positionStream.listen(_onPosition));
-    _playerSubs.add(_player.durationStream.listen((d) {
-      duration = d ?? Duration.zero;
-      notifyListeners();
-    }));
+    _playerSubs.add(
+      _player.durationStream.listen((d) {
+        duration = d ?? Duration.zero;
+        notifyListeners();
+      }),
+    );
   }
 
   /* ============================ 音频焦点 / 淡入淡出 ============================ */
@@ -143,15 +157,24 @@ class PlayerController extends ChangeNotifier {
       _session = session;
       await session.configure(_sessionConfig());
       _subs.add(session.interruptionEventStream.listen(_onInterruption));
-      _subs.add(session.becomingNoisyEventStream.listen((_) {
-        if (playing) unawaited(pause());
-      }));
+      _subs.add(
+        session.becomingNoisyEventStream.listen((_) {
+          if (playing) unawaited(pause());
+        }),
+      );
     } catch (_) {}
   }
 
   void _onApiChanged() {
     if (!api.smartTransition && (_crossfading || _xfadePreparing)) {
       _abortCrossfade();
+    }
+    // 关闭淡入淡出时立刻取消进行中的淡入 / 淡出并恢复音量。
+    if (!api.fadeEnabled && (_pendingFadeInMs != null || _volume < 0.99)) {
+      _pendingFadeInMs = null;
+      _cancelFade();
+      _volume = 1;
+      _setVol(_player, 1);
     }
     if (api.mixWithOtherApps == _lastMixWithOtherApps) return;
     _lastMixWithOtherApps = api.mixWithOtherApps;
@@ -163,7 +186,10 @@ class PlayerController extends ChangeNotifier {
         await session.configure(cfg);
         // 播放中切换时立刻按新的焦点类型重新申请音频焦点。
         if (playing) {
-          await session.setActive(true, androidAudioFocusGainType: cfg.androidAudioFocusGainType);
+          await session.setActive(
+            true,
+            androidAudioFocusGainType: cfg.androidAudioFocusGainType,
+          );
         }
       } catch (_) {}
     }());
@@ -197,12 +223,26 @@ class PlayerController extends ChangeNotifier {
   void _cancelFade() {
     _fadeTimer?.cancel();
     _fadeTimer = null;
+    _fadeArmTimer?.cancel();
+    _fadeArmTimer = null;
     _fadeToken++;
   }
 
   void _setVol(AudioPlayer p, double v) {
     final clamped = v.clamp(0.0, 1.0);
     unawaited(p.setVolume(clamped).catchError((Object _) {}));
+  }
+
+  /// 感知音量曲线：把 0..1 的进度映射成 0..1 的振幅系数。
+  ///
+  /// 人耳对响度的感知近似与分贝（dB）成正比，直接线性改振幅会让前半段
+  /// 听起来「一下子就有声」而不像淡入。这里按 dB 线性（-40dB → 0dB）
+  /// 再换算回振幅，听感上音量随时间均匀变化，淡入淡出明显且自然。
+  static double _perceptual(double t) {
+    const floorDb = -40.0;
+    final floor = pow(10, floorDb / 20).toDouble(); // ≈ 0.01
+    final amp = pow(10, floorDb * (1 - t) / 20).toDouble();
+    return ((amp - floor) / (1 - floor)).clamp(0.0, 1.0).toDouble();
   }
 
   /// 在 [ms] 毫秒内把主播放器音量从当前值平滑过渡到 [target]，完成后回调 [onDone]。
@@ -217,13 +257,13 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final sw = Stopwatch()..start();
-    _fadeTimer = Timer.periodic(const Duration(milliseconds: 20), (t) {
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
       if (token != _fadeToken) {
         t.cancel();
         return;
       }
       final p = (sw.elapsedMilliseconds / ms).clamp(0.0, 1.0);
-      final eased = p * p * (3 - 2 * p);
+      final eased = _perceptual(p);
       final v = start + (target - start) * eased;
       _volume = v;
       _setVol(_player, v);
@@ -231,6 +271,47 @@ class PlayerController extends ChangeNotifier {
         t.cancel();
         if (_fadeTimer == t) _fadeTimer = null;
         onDone?.call();
+      }
+    });
+  }
+
+  /// 播放器真正出声后启动挂起的淡入（由状态流和轮询兜底共同调用，幂等）。
+  void _startPendingFadeIn() {
+    final ms = _pendingFadeInMs;
+    if (ms == null) return;
+    _pendingFadeInMs = null;
+    _fadeArmTimer?.cancel();
+    _fadeArmTimer = null;
+    _fadeTo(1, ms: ms);
+  }
+
+  /// 等待主播放器进入 `playing && ready` 再开始淡入。
+  ///
+  /// `_onPlayerState` 里的状态流是主触发；这里额外每 30ms 轮询一次作兜底，
+  /// 防止状态事件丢失 / 时序异常时淡入永远不启动。超过 15 秒仍未 ready
+  /// 则放弃淡入并直接恢复音量，避免一直无声。
+  void _armFadeIn(int token) {
+    _fadeArmTimer?.cancel();
+    final sw = Stopwatch()..start();
+    _fadeArmTimer = Timer.periodic(const Duration(milliseconds: 30), (t) {
+      if (token != _loadToken || _pendingFadeInMs == null) {
+        t.cancel();
+        if (_fadeArmTimer == t) _fadeArmTimer = null;
+        return;
+      }
+      final p = _player;
+      if (p.playing && p.processingState == ProcessingState.ready) {
+        t.cancel();
+        if (_fadeArmTimer == t) _fadeArmTimer = null;
+        _startPendingFadeIn();
+        return;
+      }
+      if (sw.elapsedMilliseconds > 15000) {
+        t.cancel();
+        if (_fadeArmTimer == t) _fadeArmTimer = null;
+        _pendingFadeInMs = null;
+        _volume = 1;
+        _setVol(p, 1);
       }
     });
   }
@@ -261,7 +342,9 @@ class PlayerController extends ChangeNotifier {
     if (_crossfading || _xfadePreparing) return;
     if (queue.isEmpty || duration <= const Duration(seconds: 6)) return;
     final remain = duration - p;
-    if (remain <= const Duration(milliseconds: 500) || remain > _crossfadeWindow) return;
+    if (remain <= const Duration(milliseconds: 500) ||
+        remain > _crossfadeWindow)
+      return;
     final nextIdx = _nextIndexForAuto();
     if (nextIdx == null) return;
     unawaited(_prepareCrossfade(nextIdx));
@@ -296,16 +379,21 @@ class PlayerController extends ChangeNotifier {
         if (token == _xfadeToken) _xfadePreparing = false;
         return;
       }
-      final crossMs = remain.inMilliseconds.clamp(600, _crossfadeMaxDuration.inMilliseconds);
+      final crossMs = remain.inMilliseconds.clamp(
+        600,
+        _crossfadeMaxDuration.inMilliseconds,
+      );
       final xp = _sparePlayer ??= AudioPlayer(handleInterruptions: false);
       await xp.stop();
-      await xp.setAudioSource(AudioSource.uri(
-        Uri.parse(src.url),
-        headers: {
-          if (src.source == 'netease') 'Referer': 'https://music.163.com/',
-          'User-Agent': kUserAgent,
-        },
-      ));
+      await xp.setAudioSource(
+        AudioSource.uri(
+          Uri.parse(src.url),
+          headers: {
+            if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+            'User-Agent': kUserAgent,
+          },
+        ),
+      );
       if (stale()) {
         if (token == _xfadeToken) {
           _xfadePreparing = false;
@@ -479,6 +567,26 @@ class PlayerController extends ChangeNotifier {
     _cancelFade();
     _pendingFadeInMs = null;
     final token = ++_loadToken;
+    // 正在出声时切歌（手动下一首 / 列表点歌）：先快速淡出，避免声音被硬切。
+    if (api.fadeEnabled &&
+        _player.playing &&
+        !_crossfading &&
+        _player.processingState == ProcessingState.ready) {
+      final done = Completer<void>();
+      _fadeTo(
+        0,
+        ms: _fadeOutSwitchMs,
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      await done.future.timeout(
+        const Duration(milliseconds: 600),
+        onTimeout: () {},
+      );
+      if (token != _loadToken) return;
+      _cancelFade();
+    }
     loadingTrack = true;
     playing = false;
     buffering = false;
@@ -508,20 +616,22 @@ class PlayerController extends ChangeNotifier {
 
     try {
       await _player.stop();
-      await _player.setAudioSource(AudioSource.uri(
-        Uri.parse(src.url),
-        headers: {
-          if (src.source == 'netease') 'Referer': 'https://music.163.com/',
-          'User-Agent': kUserAgent,
-        },
-      ));
+      await _player.setAudioSource(
+        AudioSource.uri(
+          Uri.parse(src.url),
+          headers: {
+            if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+            'User-Agent': kUserAgent,
+          },
+        ),
+      );
       if (token != _loadToken) return;
       qualityLevel = src.level;
       loadingTrack = false;
       _consecutiveFailures = 0;
       // 淡入等播放器真正开始出声（ProcessingState.ready）后再启动，
       // 避免网络缓冲耗掉淡入时间导致听不到效果。
-      final fadeMs = api.fadeEnabled ? 600 : 0;
+      final fadeMs = api.fadeEnabled ? _fadeInTrackMs : 0;
       if (fadeMs > 0) {
         _volume = 0;
         _pendingFadeInMs = fadeMs;
@@ -535,6 +645,7 @@ class PlayerController extends ChangeNotifier {
         _pendingFadeInMs = null;
         return;
       }
+      if (fadeMs > 0) _armFadeIn(token);
       notifyListeners();
       unawaited(_player.play());
     } catch (_) {
@@ -605,12 +716,14 @@ class PlayerController extends ChangeNotifier {
     final wasPlaying = playing;
     final wasBuffering = buffering;
     playing = s.playing && s.processingState != ProcessingState.completed;
-    buffering = s.processingState == ProcessingState.loading || s.processingState == ProcessingState.buffering;
+    buffering =
+        s.processingState == ProcessingState.loading ||
+        s.processingState == ProcessingState.buffering;
     // 真正开始出声后再淡入，保证淡入效果可听见。
-    final fadeIn = _pendingFadeInMs;
-    if (fadeIn != null && s.playing && s.processingState == ProcessingState.ready) {
-      _pendingFadeInMs = null;
-      _fadeTo(1, ms: fadeIn);
+    if (_pendingFadeInMs != null &&
+        s.playing &&
+        s.processingState == ProcessingState.ready) {
+      _startPendingFadeIn();
     }
     if (s.processingState == ProcessingState.completed) {
       _handleCompleted();
@@ -629,7 +742,8 @@ class PlayerController extends ChangeNotifier {
       unawaited(_player.play());
       return;
     }
-    final hasNext = shuffle || repeatMode == RepeatMode.all || index < queue.length - 1;
+    final hasNext =
+        shuffle || repeatMode == RepeatMode.all || index < queue.length - 1;
     if (hasNext) {
       _advance(1, auto: true);
     } else {
@@ -673,7 +787,7 @@ class PlayerController extends ChangeNotifier {
     if (st == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    final fadeMs = api.fadeEnabled ? 450 : 0;
+    final fadeMs = api.fadeEnabled ? _fadeInResumeMs : 0;
     _cancelFade();
     if (fadeMs > 0) {
       _volume = 0;
@@ -685,13 +799,14 @@ class PlayerController extends ChangeNotifier {
       await _player.setVolume(1);
     }
     // 若播放器已经处于 ready（只是暂停），状态流不会再发一次变化，这里直接开始淡入。
-    if (_player.processingState == ProcessingState.ready && _pendingFadeInMs != null) {
-      final ms = _pendingFadeInMs!;
-      _pendingFadeInMs = null;
+    if (_player.processingState == ProcessingState.ready) {
       unawaited(_player.play());
-      _fadeTo(1, ms: ms);
+      _startPendingFadeIn();
       return;
     }
+    // 还在缓冲 / 加载：等真正出声后再淡入（状态流 + 轮询兜底）。
+    final token = _loadToken;
+    if (_pendingFadeInMs != null) _armFadeIn(token);
     unawaited(_player.play());
   }
 
@@ -703,10 +818,17 @@ class PlayerController extends ChangeNotifier {
     if (api.fadeEnabled) {
       _pendingFadeInMs = null;
       final done = Completer<void>();
-      _fadeTo(0, ms: 350, onDone: () {
-        if (!done.isCompleted) done.complete();
-      });
-      await done.future.timeout(const Duration(milliseconds: 800), onTimeout: () {});
+      _fadeTo(
+        0,
+        ms: _fadeOutPauseMs,
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      await done.future.timeout(
+        const Duration(milliseconds: 800),
+        onTimeout: () {},
+      );
       _cancelFade();
     }
     await _player.pause();
@@ -784,7 +906,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   void cycleRepeatMode() {
-    repeatMode = RepeatMode.values[(repeatMode.index + 1) % RepeatMode.values.length];
+    repeatMode =
+        RepeatMode.values[(repeatMode.index + 1) % RepeatMode.values.length];
     notifyListeners();
   }
 
