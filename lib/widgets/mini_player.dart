@@ -423,7 +423,12 @@ class MiniPlayer extends StatelessWidget {
             MeiloX.navSideMargin,
             10 + safe,
           ),
-          child: Center(
+          // 用 heightFactor=1 的 Align：只做水平居中，不占满可用高度。
+          // 若用 Center，作为 Scaffold.bottomNavigationBar（高度上限为整屏）时
+          // 会被撑到全屏高度，导致播放条悬在屏幕正中间。
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: wide ? 760 : double.infinity,
