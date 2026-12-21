@@ -14,6 +14,10 @@ import 'lyric.dart';
 
 enum RepeatMode { off, all, one }
 
+/// 底部工具栏展示的播放模式：按钮每点一次按列表循环 → 单曲循环 → 随机播放 →
+/// 顺序播放循环切换（与网易云 / 常见播放器的模式按钮一致）。
+enum PlaybackMode { loop, one, shuffle, order }
+
 class PlayerController extends ChangeNotifier {
   PlayerController(this.api) {
     _lastMixWithOtherApps = api.mixWithOtherApps;
@@ -1041,6 +1045,59 @@ class PlayerController extends ChangeNotifier {
   void toggleShuffle() {
     shuffle = !shuffle;
     notifyListeners();
+  }
+
+  /// 当前播放模式（由 [shuffle] 与 [repeatMode] 组合推导）。
+  PlaybackMode get playbackMode {
+    if (shuffle) return PlaybackMode.shuffle;
+    switch (repeatMode) {
+      case RepeatMode.one:
+        return PlaybackMode.one;
+      case RepeatMode.off:
+        return PlaybackMode.order;
+      case RepeatMode.all:
+        return PlaybackMode.loop;
+    }
+  }
+
+  /// 播放模式中文名，用于提示与无障碍文案。
+  String get playbackModeLabel {
+    switch (playbackMode) {
+      case PlaybackMode.loop:
+        return '列表循环';
+      case PlaybackMode.one:
+        return '单曲循环';
+      case PlaybackMode.shuffle:
+        return '随机播放';
+      case PlaybackMode.order:
+        return '顺序播放';
+    }
+  }
+
+  /// 切换播放模式并给出提示。
+  ///
+  /// 顺序播放：按列表顺序播完最后一首后停止（`repeatMode = off`）；
+  /// 列表循环：播完最后一首回到第一首；单曲循环：自动播完重复当前曲；
+  /// 随机播放：随机选下一首（且不会连续重复同一首）。
+  void cyclePlaybackMode() {
+    final next = PlaybackMode
+        .values[(playbackMode.index + 1) % PlaybackMode.values.length];
+    switch (next) {
+      case PlaybackMode.loop:
+        shuffle = false;
+        repeatMode = RepeatMode.all;
+      case PlaybackMode.one:
+        shuffle = false;
+        repeatMode = RepeatMode.one;
+      case PlaybackMode.shuffle:
+        shuffle = true;
+        repeatMode = RepeatMode.all;
+      case PlaybackMode.order:
+        shuffle = false;
+        repeatMode = RepeatMode.off;
+    }
+    notifyListeners();
+    onToast?.call('已切换为「$playbackModeLabel」');
   }
 
   Future<void> toggleLike() async {

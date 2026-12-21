@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart' hide RepeatMode;
 
@@ -14,30 +15,29 @@ import '../widgets/player_icons.dart';
 
 void openNowPlaying(BuildContext context) {
   applyPlayerSystemUi();
-  Navigator.of(context).push(
-    PageRouteBuilder(
-      opaque: true,
-      transitionDuration: const Duration(milliseconds: 340),
-      reverseTransitionDuration: const Duration(milliseconds: 280),
-      pageBuilder: (_, __, ___) {
-        return Theme(
-          data: buildAppTheme(),
-          child: const NowPlayingPage(),
-        );
-      },
-      transitionsBuilder: (_, anim, __, child) => SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
-            .animate(
-              CurvedAnimation(
-                parent: anim,
-                curve: Curves.easeOutCubic,
-                reverseCurve: Curves.easeInCubic,
-              ),
-            ),
-        child: child,
-      ),
-    ),
-  ).whenComplete(applySystemUi);
+  Navigator.of(context)
+      .push(
+        PageRouteBuilder(
+          opaque: true,
+          transitionDuration: const Duration(milliseconds: 340),
+          reverseTransitionDuration: const Duration(milliseconds: 280),
+          pageBuilder: (_, __, ___) {
+            return Theme(data: buildAppTheme(), child: const NowPlayingPage());
+          },
+          transitionsBuilder: (_, anim, __, child) => SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+                .animate(
+                  CurvedAnimation(
+                    parent: anim,
+                    curve: Curves.easeOutCubic,
+                    reverseCurve: Curves.easeInCubic,
+                  ),
+                ),
+            child: child,
+          ),
+        ),
+      )
+      .whenComplete(applySystemUi);
 }
 
 /// 播放页的三种页面：封面 / 歌词 / 播放队列（对应底部工具栏三个图标）
@@ -192,8 +192,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final safeBottom = mq.padding.bottom;
     final footerH = _Dims.footerBase + safeBottom;
     final headerTop = safeTop + _Dims.headerTopInset;
-    final lyricTop =
-        headerTop + _Dims.headerSize - _Dims.lyricViewportGap;
+    final lyricTop = headerTop + _Dims.headerSize - _Dims.lyricViewportGap;
 
     return ListenableBuilder(
       // 外层只监听低频状态（切歌 / 播放暂停 / 歌词行切换）。
@@ -226,8 +225,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           );
         }
 
-        final footerVisible =
-            _page != _PlayerPage.lyrics || _controlsVisible;
+        final footerVisible = _page != _PlayerPage.lyrics || _controlsVisible;
 
         return Scaffold(
           backgroundColor: kBg,
@@ -240,12 +238,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               if (_page == _PlayerPage.cover)
                 _coverBody(player, song, safeTop: safeTop, footerH: footerH)
               else if (_page == _PlayerPage.lyrics)
-                _lyricsPage(
-                  player,
-                  song,
-                  lyricTop: lyricTop,
-                  footerH: footerH,
-                )
+                _lyricsPage(player, song, lyricTop: lyricTop, footerH: footerH)
               else
                 _queuePage(player, lyricTop: lyricTop, footerH: footerH),
 
@@ -269,9 +262,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 top: safeTop + _Dims.handleTopInset - 12,
                 left: 0,
                 right: 0,
-                child: _Handle(
-                  onClose: () => Navigator.of(context).maybePop(),
-                ),
+                child: _Handle(onClose: () => Navigator.of(context).maybePop()),
               ),
 
               // ---------- 底部控制区（歌词页沉浸时可收起） ----------
@@ -283,9 +274,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ignoring: !footerVisible,
                   child: AnimatedSlide(
                     offset: footerVisible ? Offset.zero : const Offset(0, 1),
-                    duration: Duration(
-                      milliseconds: footerVisible ? 320 : 260,
-                    ),
+                    duration: Duration(milliseconds: footerVisible ? 320 : 260),
                     curve: footerVisible
                         ? Curves.easeOutCubic
                         : Curves.easeInCubic,
@@ -335,104 +324,104 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           bottom: footerH,
         ),
         child: Column(
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, cons) {
-                final side = min(
-                  cons.maxWidth - _Dims.artworkInset * 2,
-                  cons.maxHeight,
-                ).clamp(0.0, 2000.0).toDouble();
-                return Align(
-                  alignment: Alignment.bottomCenter,
-                  child: GestureDetector(
-                    onTap: () => _goPage(_PlayerPage.lyrics),
-                    child: Container(
-                      width: side,
-                      height: side,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 30,
-                            offset: const Offset(0, 12),
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, cons) {
+                  final side = min(
+                    cons.maxWidth - _Dims.artworkInset * 2,
+                    cons.maxHeight,
+                  ).clamp(0.0, 2000.0).toDouble();
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: GestureDetector(
+                      onTap: () => _goPage(_PlayerPage.lyrics),
+                      child: Container(
+                        width: side,
+                        height: side,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 30,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: NetImage(
+                          url: song.cover,
+                          radius: 12,
+                          requestSize: 600,
+                          placeholderIconSize: 46,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _Dims.albumInfoInset,
+              ),
+              child: SizedBox(
+                height: 42,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            song.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              height: 21 / 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            song.artistsText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 21 / 17,
+                              fontWeight: FontWeight.w400,
+                              color: Colors.white.withValues(alpha: 0.4),
+                            ),
                           ),
                         ],
                       ),
-                      child: NetImage(
-                        url: song.cover,
-                        radius: 12,
-                        requestSize: 600,
-                        placeholderIconSize: 46,
+                    ),
+                    _HeaderAction(
+                      tooltip: '喜欢',
+                      onTap: player.toggleLike,
+                      child: _StarGlyph(liked: liked, size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    _HeaderAction(
+                      tooltip: '播放队列',
+                      onTap: () => _togglePage(_PlayerPage.queue),
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        size: 22,
+                        color: Colors.white.withValues(alpha: 0.8),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _Dims.albumInfoInset,
-            ),
-            child: SizedBox(
-              height: 42,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          song.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            height: 21 / 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          song.artistsText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 17,
-                            height: 21 / 17,
-                            fontWeight: FontWeight.w400,
-                            color: Colors.white.withValues(alpha: 0.4),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _HeaderAction(
-                    tooltip: '喜欢',
-                    onTap: player.toggleLike,
-                    child: _StarGlyph(liked: liked, size: 24),
-                  ),
-                  const SizedBox(width: 12),
-                  _HeaderAction(
-                    tooltip: '播放队列',
-                    onTap: () => _togglePage(_PlayerPage.queue),
-                    child: Icon(
-                      Icons.more_horiz_rounded,
-                      size: 22,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }
@@ -522,8 +511,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             const Color(0xFFFFFFFF),
           ];
           if (_controlsVisible) {
-            final end =
-                ((boxH - footerH) / boxH).clamp(topStop, 1.0).toDouble();
+            final end = ((boxH - footerH) / boxH)
+                .clamp(topStop, 1.0)
+                .toDouble();
             final fadeSpan = min(0.15, max(0.0, end - topStop));
             final start = (end - fadeSpan).clamp(topStop, end).toDouble();
             if (end > start + 0.0005) {
@@ -557,35 +547,35 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
           return RepaintBoundary(
             child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTapUp: (d) {
-              if (d.globalPosition.dy >= toggleTop) onToggleZoneTap();
-            },
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: colors,
-                stops: stops,
-              ).createShader(rect),
-              child: AppleLyricsView(
-                key: ValueKey('lyrics-${song.id}'),
-                lines: player.lyrics,
-                activeIndex: player.lyricIndex,
-                onSeek: player.seek,
-                onRowTap: _showControls,
-                onScrollDirection: (down) {
-                  if (down) {
-                    _hideControls();
-                  } else {
-                    _showControls();
-                  }
-                },
-                toggleZoneTop: toggleTop,
-                onToggleZoneTap: onToggleZoneTap,
+              behavior: HitTestBehavior.translucent,
+              onTapUp: (d) {
+                if (d.globalPosition.dy >= toggleTop) onToggleZoneTap();
+              },
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (rect) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: colors,
+                  stops: stops,
+                ).createShader(rect),
+                child: AppleLyricsView(
+                  key: ValueKey('lyrics-${song.id}'),
+                  lines: player.lyrics,
+                  activeIndex: player.lyricIndex,
+                  onSeek: player.seek,
+                  onRowTap: _showControls,
+                  onScrollDirection: (down) {
+                    if (down) {
+                      _hideControls();
+                    } else {
+                      _showControls();
+                    }
+                  },
+                  toggleZoneTop: toggleTop,
+                  onToggleZoneTap: onToggleZoneTap,
+                ),
               ),
-            ),
             ),
           );
         },
@@ -601,7 +591,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     required double footerH,
   }) {
     final queue = player.queue;
-    final start = player.index < 0 ? 0 : player.index.clamp(0, queue.length - 1);
+    final start = player.index < 0
+        ? 0
+        : player.index.clamp(0, queue.length - 1);
     final count = queue.length - start;
     return Positioned(
       top: lyricTop,
@@ -610,108 +602,111 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       bottom: footerH,
       child: RepaintBoundary(
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 14, 28, 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '继续播放',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.1,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '来自 播放队列 · 剩余 $count 首',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white.withValues(alpha: 0.52),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.only(top: 8, bottom: 12),
-              itemCount: count,
-              itemBuilder: (context, j) {
-                final i = start + j;
-                final s = queue[i];
-                final current = i == player.index;
-                return InkWell(
-                  onTap: current
-                      ? null
-                      : () => player.playQueue(player.queue, start: i),
-                  splashFactory: NoSplash.splashFactory,
-                  highlightColor: Colors.white.withValues(alpha: 0.06),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 26, vertical: 7),
-                    child: Row(
-                      children: [
-                        NetImage(
-                          url: s.cover,
-                          width: 44,
-                          height: 44,
-                          radius: 6,
-                          requestSize: 160,
-                          placeholderIconSize: 16,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                s.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  height: 1.3,
-                                  fontWeight:
-                                      current ? FontWeight.w700 : FontWeight.w500,
-                                  color: Colors.white.withValues(
-                                    alpha: current ? 0.96 : 0.88,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 1),
-                              Text(
-                                s.artistsText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  height: 1.3,
-                                  color: Colors.white.withValues(alpha: 0.52),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Icon(
-                          Icons.menu_rounded,
-                          size: 22,
-                          color: Colors.white.withValues(alpha: 0.38),
-                        ),
-                      ],
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 14, 28, 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '继续播放',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
                     ),
                   ),
-                );
-              },
+                  const SizedBox(height: 2),
+                  Text(
+                    '来自 播放队列 · 剩余 $count 首',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
+                      color: Colors.white.withValues(alpha: 0.52),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.only(top: 8, bottom: 12),
+                itemCount: count,
+                itemBuilder: (context, j) {
+                  final i = start + j;
+                  final s = queue[i];
+                  final current = i == player.index;
+                  return InkWell(
+                    onTap: current
+                        ? null
+                        : () => player.playQueue(player.queue, start: i),
+                    splashFactory: NoSplash.splashFactory,
+                    highlightColor: Colors.white.withValues(alpha: 0.06),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 26,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        children: [
+                          NetImage(
+                            url: s.cover,
+                            width: 44,
+                            height: 44,
+                            radius: 6,
+                            requestSize: 160,
+                            placeholderIconSize: 16,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  s.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.3,
+                                    fontWeight: current
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: Colors.white.withValues(
+                                      alpha: current ? 0.96 : 0.88,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  s.artistsText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.3,
+                                    color: Colors.white.withValues(alpha: 0.52),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Icon(
+                            Icons.menu_rounded,
+                            size: 22,
+                            color: Colors.white.withValues(alpha: 0.38),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -868,11 +863,7 @@ class _StarGlyph extends StatelessWidget {
 
 /// 34×34 的图标点击区域（对齐 MeiloX `Title.kt`：星标 24dp / 更多 22dp，间距 12dp）
 class _HeaderAction extends StatelessWidget {
-  const _HeaderAction({
-    required this.child,
-    required this.onTap,
-    this.tooltip,
-  });
+  const _HeaderAction({required this.child, required this.onTap, this.tooltip});
 
   final Widget child;
   final VoidCallback onTap;
@@ -947,7 +938,9 @@ class _Footer extends StatelessWidget {
                   final remainMs = max(
                     0,
                     (durMs > 0 ? durMs : 0) -
-                        (dragging ? dragValue.round() : position.inMilliseconds),
+                        (dragging
+                            ? dragValue.round()
+                            : position.inMilliseconds),
                   );
                   // 独立的 RepaintBoundary：200ms 一次的位置更新只重绘进度条这一小块，
                   // 不会把整条底部控制区（乃至整页）标记为需要重绘。
@@ -1005,8 +998,10 @@ class _Footer extends StatelessWidget {
                           transitionBuilder: (child, anim) => FadeTransition(
                             opacity: anim,
                             child: ScaleTransition(
-                              scale: Tween<double>(begin: 0.6, end: 1)
-                                  .animate(anim),
+                              scale: Tween<double>(
+                                begin: 0.6,
+                                end: 1,
+                              ).animate(anim),
                               child: child,
                             ),
                           ),
@@ -1021,7 +1016,9 @@ class _Footer extends StatelessWidget {
                                   ),
                                 )
                               : AppleGlyph(
-                                  key: ValueKey(player.playing ? 'pause' : 'play'),
+                                  key: ValueKey(
+                                    player.playing ? 'pause' : 'play',
+                                  ),
                                   kind: player.playing
                                       ? AppleGlyphKind.pause
                                       : AppleGlyphKind.play,
@@ -1056,48 +1053,42 @@ class _Footer extends StatelessWidget {
           padding: const EdgeInsets.symmetric(
             horizontal: _Dims.toolbarHorizontal,
           ),
-          child: Opacity(
-            opacity: 0.5,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _ToolbarButton(
-                  tooltip: '歌词',
-                  onTap: onToggleLyrics,
-                  child: lyricsActive
-                      ? const AppleGlyphBadge(
-                          kind: AppleGlyphKind.quoteFilled,
-                          glyphSize: 24,
-                        )
-                      : const AppleGlyph(
-                          kind: AppleGlyphKind.quote,
-                          size: 24,
-                        ),
-                ),
-                _ToolbarButton(
-                  tooltip: '随机播放',
-                  onTap: player.toggleShuffle,
-                  child: const Icon(
-                    Icons.shuffle_rounded,
-                    size: 24,
-                    color: Colors.white,
-                  ),
-                ),
-                _ToolbarButton(
-                  tooltip: '播放队列',
-                  onTap: onToggleQueue,
-                  child: queueActive
-                      ? const AppleGlyphBadge(
-                          kind: AppleGlyphKind.queue,
-                          glyphSize: 22,
-                        )
-                      : const AppleGlyph(
-                          kind: AppleGlyphKind.queue,
-                          size: 22,
-                        ),
-                ),
-              ],
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _ToolbarButton(
+                tooltip: '歌词',
+                onTap: onToggleLyrics,
+                child: lyricsActive
+                    ? const AppleGlyphBadge(
+                        kind: AppleGlyphKind.quoteFilled,
+                        glyphSize: 24,
+                      )
+                    : AppleGlyph(
+                        kind: AppleGlyphKind.quote,
+                        size: 24,
+                        color: Colors.white.withValues(alpha: 0.55),
+                      ),
+              ),
+              _PlayModeButton(
+                mode: player.playbackMode,
+                onTap: player.cyclePlaybackMode,
+              ),
+              _ToolbarButton(
+                tooltip: '播放队列',
+                onTap: onToggleQueue,
+                child: queueActive
+                    ? const AppleGlyphBadge(
+                        kind: AppleGlyphKind.queue,
+                        glyphSize: 22,
+                      )
+                    : AppleGlyph(
+                        kind: AppleGlyphKind.queue,
+                        size: 22,
+                        color: Colors.white.withValues(alpha: 0.55),
+                      ),
+              ),
+            ],
           ),
         ),
         SizedBox(height: safeBottom + 16),
@@ -1163,8 +1154,7 @@ class _ProgressRailState extends State<_ProgressRail> {
     return LayoutBuilder(
       builder: (context, cons) {
         final w = cons.maxWidth;
-        double posOf(Offset p) =>
-            (p.dx / w).clamp(0.0, 1.0).toDouble();
+        double posOf(Offset p) => (p.dx / w).clamp(0.0, 1.0).toDouble();
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1408,6 +1398,94 @@ class _TransportButtonState extends State<_TransportButton> {
   }
 }
 
+/// 播放模式按钮（列表循环 / 单曲循环 / 随机播放 / 顺序播放）：
+/// 点击循环切换，图标随模式变化并带按压缩放 + 180ms 切换动画。
+class _PlayModeButton extends StatefulWidget {
+  const _PlayModeButton({required this.mode, required this.onTap});
+
+  final PlaybackMode mode;
+  final VoidCallback onTap;
+
+  @override
+  State<_PlayModeButton> createState() => _PlayModeButtonState();
+}
+
+class _PlayModeButtonState extends State<_PlayModeButton> {
+  bool _pressed = false;
+
+  IconData get _icon {
+    switch (widget.mode) {
+      case PlaybackMode.loop:
+        return Icons.repeat_rounded;
+      case PlaybackMode.one:
+        return Icons.repeat_one_rounded;
+      case PlaybackMode.shuffle:
+        return Icons.shuffle_rounded;
+      case PlaybackMode.order:
+        return Icons.playlist_play_rounded;
+    }
+  }
+
+  String get _label {
+    switch (widget.mode) {
+      case PlaybackMode.loop:
+        return '列表循环';
+      case PlaybackMode.one:
+        return '单曲循环';
+      case PlaybackMode.shuffle:
+        return '随机播放';
+      case PlaybackMode.order:
+        return '顺序播放';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 顺序播放为「无循环 / 无随机」的常规态，图标稍暗；其余模式高亮。
+    final active = widget.mode != PlaybackMode.order;
+    final color = Colors.white.withValues(alpha: active ? 0.95 : 0.55);
+    return Tooltip(
+      message: '播放模式：$_label',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 110),
+              curve: Curves.easeOut,
+              scale: _pressed ? 0.82 : 1.0,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.6, end: 1).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: Icon(
+                  _icon,
+                  key: ValueKey<PlaybackMode>(widget.mode),
+                  size: 24,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 底部工具栏按钮：48dp 触区，选中态由传入的 [AppleGlyphBadge] 负责白圆抠空
 class _ToolbarButton extends StatelessWidget {
   const _ToolbarButton({
@@ -1425,11 +1503,7 @@ class _ToolbarButton extends StatelessWidget {
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: Center(child: child),
-      ),
+      child: SizedBox(width: 48, height: 48, child: Center(child: child)),
     );
     if (tooltip != null) {
       btn = Tooltip(message: tooltip!, child: btn);
