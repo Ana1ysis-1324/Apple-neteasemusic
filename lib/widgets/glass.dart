@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 
+import 'page_transitions.dart';
+
 /// 液态玻璃材质预设。
 ///
 /// 底层使用开源库 [g1455](https://github.com/PlugFox/g1455)（Flutter 3.47+，
@@ -37,12 +39,13 @@ class GlassStyles {
 ///
 /// 注意：必须位于 [GlassHost] 之下（见 `main.dart` 的 `MaterialApp.builder`），
 /// 由 host 统一捕获其下方的页面内容再交给着色器折射/模糊。
-/// 监听当前 Navigator 的「返回手势进行中」状态。
+/// 监听当前 Navigator 的「返回手势进行中」状态，以及全局路由转场状态。
 ///
-/// Android 预测返回 / 全面屏侧滑返回在手势期间会每帧对整页做缩放与位移；
-/// 如果此时玻璃表面仍参与 g1455 的背景捕获与片元着色器，就会和转场抢 GPU
-/// 导致掉帧。玻璃组件用它在手势期间降级为近似外观的静态半透明底色，
-/// 手势结束立即恢复真正的液态玻璃。
+/// Android 预测返回 / 全面屏侧滑返回在手势期间会每帧对整页做位移；普通的
+/// push / pop 转场期间页面同样逐帧变化。只要处于其中任意一种状态，玻璃
+/// 表面仍参与 g1455 的背景捕获与片元着色器，就会和转场抢 GPU 导致掉帧。
+/// 玻璃组件用它在转场期间降级为近似外观的静态半透明底色，转场结束立即
+/// 恢复真正的液态玻璃。
 class GlassGestureWatcher extends StatelessWidget {
   const GlassGestureWatcher({super.key, required this.builder});
 
@@ -51,10 +54,21 @@ class GlassGestureWatcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final navigator = Navigator.maybeOf(context);
-    if (navigator == null) return builder(context, false);
+    if (navigator == null) {
+      return ValueListenableBuilder<int>(
+        valueListenable: kActiveRouteTransitions,
+        builder: (context, count, _) => builder(context, count > 0),
+      );
+    }
     return ValueListenableBuilder<bool>(
       valueListenable: navigator.userGestureInProgressNotifier,
-      builder: (context, active, _) => builder(context, active),
+      builder: (context, gesture, _) {
+        if (gesture) return builder(context, true);
+        return ValueListenableBuilder<int>(
+          valueListenable: kActiveRouteTransitions,
+          builder: (context, count, _) => builder(context, count > 0),
+        );
+      },
     );
   }
 }

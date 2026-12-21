@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'widgets/page_transitions.dart';
+
 /// Apple Music 风格配色
 const kBg = Color(0xFF000000);
 const kCard = Color(0xFF1C1C1E);
@@ -102,6 +104,18 @@ ThemeData buildLightTheme() {
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     hoverColor: Colors.transparent,
+    // 轻量转场：只做整页水平位移，不做全屏缩放 / 圆角裁剪 / 透明度淡入，
+    // 并接管 Android 14+ 预测返回手势（见 widgets/page_transitions.dart）。
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.android: SmoothPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: SmoothPageTransitionsBuilder(),
+        TargetPlatform.linux: SmoothPageTransitionsBuilder(),
+        TargetPlatform.windows: SmoothPageTransitionsBuilder(),
+        TargetPlatform.iOS: SmoothPageTransitionsBuilder(),
+        TargetPlatform.macOS: SmoothPageTransitionsBuilder(),
+      },
+    ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: mAccent,
       selectionColor: Color(0x33FF453A),

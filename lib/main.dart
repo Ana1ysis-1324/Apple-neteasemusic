@@ -12,6 +12,7 @@ import 'player/media_session.dart';
 import 'player/player_controller.dart';
 import 'theme.dart';
 import 'widgets/glass.dart';
+import 'widgets/page_transitions.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -74,6 +75,9 @@ class AmApp extends StatelessWidget {
       darkTheme: buildLightTheme(),
       themeMode: ThemeMode.light,
       scaffoldMessengerKey: rootMessengerKey,
+      // 跟踪所有路由转场（push / pop / 预测返回手势），供玻璃材质在转场期间
+      // 降级为静态底色。
+      navigatorObservers: <NavigatorObserver>[RouteActivityObserver()],
       builder: (context, child) {
         // GlassHost 位于 Navigator 之上：统一捕获所有页面（含弹层）下方的
         // 内容，供每个玻璃表面做折射 / 模糊 / 染色 / 边缘高光。
