@@ -32,6 +32,11 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# MSVC 14.52 (VS 2026 / 18.x) 默认将实验性 <experimental/coroutine> 视为硬错误
+#（STL1011）。flutter_inappwebview_windows 插件仍在使用 /await 实验性协程，
+# 开启该宏以兼容新版 MSVC，避免插件编译失败。
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
