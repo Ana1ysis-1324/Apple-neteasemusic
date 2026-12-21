@@ -26,6 +26,8 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _loading = false;
   String? _error;
   bool _dailyBusy = false;
+  /// 歌单分块当前选中项：0 = 创建的歌单，1 = 收藏的歌单。
+  int _segment = 0;
   final ScrollController _scroll = ScrollController();
   final GlobalKey _playlistKey = GlobalKey();
 
@@ -380,13 +382,26 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               )
             else ...[
-              _sectionHeader('创建的歌单', created.length, key: _playlistKey),
-              if (created.isEmpty)
-                _emptyHint('还没有创建的歌单', '在网易云音乐里新建歌单后会显示在这里')
-              else
-                _playlistGrid(created, cols),
-              _sectionHeader('收藏的歌单', collected.length),
-              if (collected.isEmpty)
+              SliverToBoxAdapter(
+                child: KeyedSubtree(
+                  key: _playlistKey,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                    child: _PlaylistSegmentBar(
+                      index: _segment,
+                      createdCount: created.length,
+                      collectedCount: collected.length,
+                      onChanged: (i) => setState(() => _segment = i),
+                    ),
+                  ),
+                ),
+              ),
+              if (_segment == 0)
+                if (created.isEmpty)
+                  _emptyHint('还没有创建的歌单', '在网易云音乐里新建歌单后会显示在这里')
+                else
+                  _playlistGrid(created, cols)
+              else if (collected.isEmpty)
                 _emptyHint('还没有收藏的歌单', '在网易云音乐里收藏歌单后会显示在这里')
               else
                 _playlistGrid(collected, cols),
@@ -395,37 +410,6 @@ class _LibraryPageState extends State<LibraryPage> {
               child: SizedBox(height: MeiloX.bottomInset(context)),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(String title, int count, {Key? key}) {
-    return SliverToBoxAdapter(
-      child: KeyedSubtree(
-        key: key,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: mText,
-                  ),
-                ),
-              ),
-              if (count > 0)
-                Text(
-                  '$count 个',
-                  style: const TextStyle(fontSize: 12.5, color: mText2),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -476,6 +460,109 @@ class _LibraryPageState extends State<LibraryPage> {
             onTap: () => _openPlaylist(items[i]),
           ),
           childCount: items.length,
+        ),
+      ),
+    );
+  }
+}
+
+/// 歌单切换分段控件：创建的歌单 / 收藏的歌单，带各自数量。
+class _PlaylistSegmentBar extends StatelessWidget {
+  const _PlaylistSegmentBar({
+    required this.index,
+    required this.createdCount,
+    required this.collectedCount,
+    required this.onChanged,
+  });
+
+  final int index;
+  final int createdCount;
+  final int collectedCount;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: mFill,
+        borderRadius: BorderRadius.circular(23),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _tab(
+              selected: index == 0,
+              title: '创建的歌单',
+              count: createdCount,
+              onTap: () => onChanged(0),
+            ),
+          ),
+          Expanded(
+            child: _tab(
+              selected: index == 1,
+              title: '收藏的歌单',
+              count: collectedCount,
+              onTap: () => onChanged(1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab({
+    required bool selected,
+    required String title,
+    required int count,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: selected ? mCard : Colors.transparent,
+          borderRadius: BorderRadius.circular(19),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? mText : mText2,
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? mText2 : mText3,
+              ),
+            ),
+          ],
         ),
       ),
     );

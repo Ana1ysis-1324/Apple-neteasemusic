@@ -18,33 +18,53 @@ class PlayerController extends ChangeNotifier {
   PlayerController(this.api) {
     _lastMixWithOtherApps = api.mixWithOtherApps;
     api.addListener(_onApiChanged);
-    _subs.add(_player.playerStateStream.listen(_onPlayerState));
-    _subs.add(_player.positionStream.listen(_onPosition));
-    _subs.add(_player.durationStream.listen((d) {
-      duration = d ?? Duration.zero;
-      notifyListeners();
-    }));
+    _attachPlayer();
     unawaited(_initAudioSession());
   }
 
   final NetEaseClient api;
 
+  /// 当前主播放器。智能过渡（交叉淡化）结束时会与备用播放器交换，
+  /// 因此不是 final。
+  ///
   /// 关闭 just_audio 自带的「被其他应用打断就暂停」，改为在应用内按设置处理：
   /// 允许与其他应用同时播放时忽略焦点变化，否则被电话/其他媒体打断时暂停、
   /// 结束后恢复播放；耳机拔出始终暂停。
-  final AudioPlayer _player = AudioPlayer(handleInterruptions: false);
+  AudioPlayer _player = AudioPlayer(handleInterruptions: false);
+
+  /// 智能过渡时播放下一首的备用播放器（懒创建，平时不占资源）。
+  AudioPlayer? _sparePlayer;
+
   final List<StreamSubscription> _subs = [];
+
+  /// 主播放器的状态 / 进度 / 时长订阅；交换主备播放器时整体迁移。
+  final List<StreamSubscription> _playerSubs = [];
 
   AudioSession? _session;
   bool _lastMixWithOtherApps = false;
   bool _ducked = false;
   bool _resumeAfterInterruption = false;
 
-  // 音量淡入淡出 / 智能过渡
+  // 音量淡入淡出
   Timer? _fadeTimer;
   int _fadeToken = 0;
   double _volume = 1;
-  bool _outroStarted = false;
+
+  /// 等播放器真正开始出声（`ready`）后再开始淡入，避免网络缓冲把淡入吃掉。
+  int? _pendingFadeInMs;
+
+  // 智能过渡：双播放器交叉淡化
+  AudioPlayer? _xfadePlayer;
+  int _xfadeNextIndex = -1;
+  TrackSource? _xfadeSource;
+  int _xfadeToken = 0;
+  bool _xfadePreparing = false;
+  bool _crossfading = false;
+  Timer? _xfadeTimer;
+
+  /// 交叉淡化开始前多久触发（同时作为交叉淡化窗口上限）。
+  static const Duration _crossfadeWindow = Duration(seconds: 5);
+  static const Duration _crossfadeMaxDuration = Duration(milliseconds: 4000);
 
   List<Song> queue = [];
   int index = -1;
@@ -89,6 +109,21 @@ class PlayerController extends ChangeNotifier {
 
   bool isLiked(int id) => liked.contains(id);
 
+  /* ============================ 主播放器订阅 ============================ */
+
+  void _attachPlayer() {
+    for (final s in _playerSubs) {
+      s.cancel();
+    }
+    _playerSubs.clear();
+    _playerSubs.add(_player.playerStateStream.listen(_onPlayerState));
+    _playerSubs.add(_player.positionStream.listen(_onPosition));
+    _playerSubs.add(_player.durationStream.listen((d) {
+      duration = d ?? Duration.zero;
+      notifyListeners();
+    }));
+  }
+
   /* ============================ 音频焦点 / 淡入淡出 ============================ */
 
   AudioSessionConfiguration _sessionConfig() {
@@ -115,6 +150,9 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onApiChanged() {
+    if (!api.smartTransition && (_crossfading || _xfadePreparing)) {
+      _abortCrossfade();
+    }
     if (api.mixWithOtherApps == _lastMixWithOtherApps) return;
     _lastMixWithOtherApps = api.mixWithOtherApps;
     final session = _session;
@@ -162,14 +200,19 @@ class PlayerController extends ChangeNotifier {
     _fadeToken++;
   }
 
-  /// 在 [ms] 毫秒内把音量从当前值平滑过渡到 [target]，完成后回调 [onDone]。
+  void _setVol(AudioPlayer p, double v) {
+    final clamped = v.clamp(0.0, 1.0);
+    unawaited(p.setVolume(clamped).catchError((Object _) {}));
+  }
+
+  /// 在 [ms] 毫秒内把主播放器音量从当前值平滑过渡到 [target]，完成后回调 [onDone]。
   void _fadeTo(double target, {int ms = 320, VoidCallback? onDone}) {
     _fadeTimer?.cancel();
     final token = ++_fadeToken;
     final start = _volume;
     if (ms <= 0 || (start - target).abs() < 0.01) {
       _volume = target;
-      unawaited(_player.setVolume(target));
+      _setVol(_player, target);
       onDone?.call();
       return;
     }
@@ -183,7 +226,7 @@ class PlayerController extends ChangeNotifier {
       final eased = p * p * (3 - 2 * p);
       final v = start + (target - start) * eased;
       _volume = v;
-      unawaited(_player.setVolume(v));
+      _setVol(_player, v);
       if (p >= 1.0) {
         t.cancel();
         if (_fadeTimer == t) _fadeTimer = null;
@@ -192,10 +235,204 @@ class PlayerController extends ChangeNotifier {
     });
   }
 
-  bool _hasNextTrack() {
-    if (queue.length <= 1) return false;
-    if (repeatMode == RepeatMode.one) return false;
-    return shuffle || repeatMode == RepeatMode.all || index < queue.length - 1;
+  /* ============================ 智能过渡（双播放器交叉淡化） ============================ */
+
+  /// 自动切歌时的下一首下标；单曲循环 / 列表播放到末尾且未开启循环时返回 null。
+  int? _nextIndexForAuto() {
+    if (queue.length <= 1) return null;
+    if (repeatMode == RepeatMode.one) return null;
+    if (shuffle) {
+      final rnd = Random();
+      int next;
+      do {
+        next = rnd.nextInt(queue.length);
+      } while (next == index);
+      return next;
+    }
+    if (repeatMode == RepeatMode.all) return (index + 1) % queue.length;
+    if (index < queue.length - 1) return index + 1;
+    return null;
+  }
+
+  /// 歌曲进入结尾窗口时提前解析并加载下一首，启动双播放器交叉淡化。
+  void _maybeStartCrossfade(Duration p) {
+    if (!api.smartTransition) return;
+    if (!playing || loadingTrack || _ducked) return;
+    if (_crossfading || _xfadePreparing) return;
+    if (queue.isEmpty || duration <= const Duration(seconds: 6)) return;
+    final remain = duration - p;
+    if (remain <= const Duration(milliseconds: 500) || remain > _crossfadeWindow) return;
+    final nextIdx = _nextIndexForAuto();
+    if (nextIdx == null) return;
+    unawaited(_prepareCrossfade(nextIdx));
+  }
+
+  Future<void> _prepareCrossfade(int nextIdx) async {
+    if (_xfadePreparing || _crossfading) return;
+    _xfadePreparing = true;
+    final token = ++_xfadeToken;
+    final loadToken = _loadToken;
+    bool stale() =>
+        token != _xfadeToken ||
+        loadToken != _loadToken ||
+        !playing ||
+        !api.smartTransition ||
+        queue.isEmpty ||
+        nextIdx >= queue.length;
+
+    final nextSong = queue[nextIdx];
+    try {
+      TrackSource? src;
+      try {
+        src = await api.resolveTrack(nextSong.id);
+      } catch (_) {}
+      if (stale() || src == null) {
+        if (token == _xfadeToken) _xfadePreparing = false;
+        return;
+      }
+      // 解析期间可能已经播到结尾，按最新剩余时间决定交叉时长。
+      final remain = duration - _player.position;
+      if (remain <= const Duration(milliseconds: 400)) {
+        if (token == _xfadeToken) _xfadePreparing = false;
+        return;
+      }
+      final crossMs = remain.inMilliseconds.clamp(600, _crossfadeMaxDuration.inMilliseconds);
+      final xp = _sparePlayer ??= AudioPlayer(handleInterruptions: false);
+      await xp.stop();
+      await xp.setAudioSource(AudioSource.uri(
+        Uri.parse(src.url),
+        headers: {
+          if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+          'User-Agent': kUserAgent,
+        },
+      ));
+      if (stale()) {
+        if (token == _xfadeToken) {
+          _xfadePreparing = false;
+          unawaited(xp.stop().catchError((Object _) {}));
+        }
+        return;
+      }
+      _xfadePlayer = xp;
+      _xfadeNextIndex = nextIdx;
+      _xfadeSource = src;
+      _xfadePreparing = false;
+      _crossfading = true;
+      await xp.setVolume(0);
+      if (!_crossfading || token != _xfadeToken) return;
+      unawaited(xp.play());
+      _runCrossfadeRamp(crossMs, token);
+    } catch (_) {
+      if (token == _xfadeToken) {
+        _xfadePreparing = false;
+        _abortCrossfade();
+      }
+    }
+  }
+
+  /// 等功率交叉曲线：当前曲目 1→0，下一首 0→1，中段总响度不塌陷。
+  void _runCrossfadeRamp(int ms, int token) {
+    _xfadeTimer?.cancel();
+    final xp = _xfadePlayer;
+    if (xp == null) return;
+    final sw = Stopwatch()..start();
+    final startVol = _volume <= 0.01 ? 1.0 : _volume;
+    _xfadeTimer = Timer.periodic(const Duration(milliseconds: 20), (t) {
+      if (token != _xfadeToken || !_crossfading) {
+        t.cancel();
+        return;
+      }
+      final prog = (sw.elapsedMilliseconds / ms).clamp(0.0, 1.0);
+      final out = cos(prog * pi / 2) * startVol;
+      final incoming = sin(prog * pi / 2);
+      _volume = out;
+      _setVol(_player, out);
+      _setVol(xp, incoming);
+      if (prog >= 1.0) {
+        t.cancel();
+        if (_xfadeTimer == t) _xfadeTimer = null;
+        _finishCrossfade();
+      }
+    });
+  }
+
+  /// 交叉淡化完成（或当前曲目提前播完）：把已经淡入的下一首切换为主播放器。
+  void _finishCrossfade() {
+    if (!_crossfading) return;
+    final xp = _xfadePlayer;
+    final nextIdx = _xfadeNextIndex;
+    final src = _xfadeSource;
+    _xfadeTimer?.cancel();
+    _xfadeTimer = null;
+    _xfadeToken++;
+    _crossfading = false;
+    _xfadePreparing = false;
+    _xfadePlayer = null;
+    _xfadeNextIndex = -1;
+    _xfadeSource = null;
+    if (xp == null || nextIdx < 0 || nextIdx >= queue.length) {
+      _setVol(_player, 1);
+      _volume = 1;
+      return;
+    }
+    // 旧播放器断流并退回备用位；它的完成事件不会再触发自动切歌。
+    for (final s in _playerSubs) {
+      s.cancel();
+    }
+    _playerSubs.clear();
+    final old = _player;
+    _cancelFade();
+    _setVol(old, 1);
+    unawaited(old.stop().catchError((Object _) {}));
+
+    _player = xp;
+    _sparePlayer = old;
+    _attachPlayer();
+
+    _volume = 1;
+    _pendingFadeInMs = null;
+    _setVol(_player, 1);
+
+    index = nextIdx;
+    _consecutiveFailures = 0;
+    loadingTrack = false;
+    playing = true;
+    buffering = false;
+    if (src != null) qualityLevel = src.level;
+    position = _player.position;
+    positionListenable.value = position;
+    duration = _player.duration ?? Duration.zero;
+    lyrics = [];
+    lyricIndex = -1;
+    lyricLoading = true;
+    final song = current;
+    _syncCurrent();
+    notifyListeners();
+    final token = ++_loadToken;
+    if (song != null) unawaited(_loadLyrics(song.id, token));
+  }
+
+  /// 取消进行中的交叉淡化（用户切歌 / 拖动进度 / 暂停 / 关闭开关时），
+  /// 主播放器音量恢复为 1，备用播放器停止。
+  void _abortCrossfade() {
+    _xfadeToken++;
+    _xfadeTimer?.cancel();
+    _xfadeTimer = null;
+    final xp = _xfadePlayer;
+    final changed = _crossfading || _xfadePreparing || xp != null;
+    _crossfading = false;
+    _xfadePreparing = false;
+    _xfadePlayer = null;
+    _xfadeNextIndex = -1;
+    _xfadeSource = null;
+    if (xp != null) {
+      unawaited(xp.stop().catchError((Object _) {}));
+    }
+    if (changed) {
+      _cancelFade();
+      _volume = 1;
+      _setVol(_player, 1);
+    }
   }
 
   /// 当前歌曲音质标签（用于进度条下方的音质胶囊）
@@ -226,6 +463,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playQueue(List<Song> songs, {int start = 0}) async {
     if (songs.isEmpty) return;
+    _abortCrossfade();
     queue = List<Song>.of(songs);
     index = start.clamp(0, queue.length - 1);
     _consecutiveFailures = 0;
@@ -237,8 +475,9 @@ class PlayerController extends ChangeNotifier {
   Future<void> _loadCurrent() async {
     final song = current;
     if (song == null) return;
+    _abortCrossfade();
     _cancelFade();
-    _outroStarted = false;
+    _pendingFadeInMs = null;
     final token = ++_loadToken;
     loadingTrack = true;
     playing = false;
@@ -280,20 +519,27 @@ class PlayerController extends ChangeNotifier {
       qualityLevel = src.level;
       loadingTrack = false;
       _consecutiveFailures = 0;
-      final useFade = api.fadeEnabled || api.smartTransition;
-      if (useFade) {
+      // 淡入等播放器真正开始出声（ProcessingState.ready）后再启动，
+      // 避免网络缓冲耗掉淡入时间导致听不到效果。
+      final fadeMs = api.fadeEnabled ? 600 : 0;
+      if (fadeMs > 0) {
         _volume = 0;
+        _pendingFadeInMs = fadeMs;
         await _player.setVolume(0);
       } else {
         _volume = 1;
+        _pendingFadeInMs = null;
         await _player.setVolume(1);
       }
-      if (token != _loadToken) return;
+      if (token != _loadToken) {
+        _pendingFadeInMs = null;
+        return;
+      }
       notifyListeners();
       unawaited(_player.play());
-      if (useFade) _fadeTo(1, ms: api.smartTransition ? 900 : 380);
     } catch (_) {
       if (token != _loadToken) return;
+      _pendingFadeInMs = null;
       loadingTrack = false;
       notifyListeners();
       _onPlaybackFailure(song, '《${song.name}》播放失败');
@@ -351,10 +597,21 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onPlayerState(PlayerState s) {
+    // 交叉淡化期间当前曲目自然播完：直接切换到已经淡入的下一首。
+    if (_crossfading && s.processingState == ProcessingState.completed) {
+      _finishCrossfade();
+      return;
+    }
     final wasPlaying = playing;
     final wasBuffering = buffering;
     playing = s.playing && s.processingState != ProcessingState.completed;
     buffering = s.processingState == ProcessingState.loading || s.processingState == ProcessingState.buffering;
+    // 真正开始出声后再淡入，保证淡入效果可听见。
+    final fadeIn = _pendingFadeInMs;
+    if (fadeIn != null && s.playing && s.processingState == ProcessingState.ready) {
+      _pendingFadeInMs = null;
+      _fadeTo(1, ms: fadeIn);
+    }
     if (s.processingState == ProcessingState.completed) {
       _handleCompleted();
     }
@@ -363,6 +620,10 @@ class PlayerController extends ChangeNotifier {
 
   void _handleCompleted() {
     if (queue.isEmpty) return;
+    if (_crossfading) {
+      _finishCrossfade();
+      return;
+    }
     if (repeatMode == RepeatMode.one) {
       _player.seek(Duration.zero);
       unawaited(_player.play());
@@ -382,22 +643,8 @@ class PlayerController extends ChangeNotifier {
   void _onPosition(Duration p) {
     position = p;
     positionListenable.value = p;
-    // 智能过渡：歌曲接近结尾时提前把音量渐出，配合下一首的渐入实现平滑过渡。
-    if (api.smartTransition &&
-        playing &&
-        !loadingTrack &&
-        !_outroStarted &&
-        !_ducked &&
-        queue.isNotEmpty &&
-        duration > const Duration(seconds: 4)) {
-      final remain = duration - p;
-      if (remain > const Duration(milliseconds: 120) &&
-          remain <= const Duration(seconds: 3) &&
-          _hasNextTrack()) {
-        _outroStarted = true;
-        _fadeTo(0, ms: remain.inMilliseconds.clamp(200, 3000));
-      }
-    }
+    // 智能过渡：进入结尾窗口时准备下一首并交叉淡化。
+    if (!_crossfading) _maybeStartCrossfade(p);
     final idx = _indexFor(p);
     if (idx != lyricIndex) {
       // 仅歌词行切换时才做全量通知（低频），进度本身走 positionListenable。
@@ -426,32 +673,47 @@ class PlayerController extends ChangeNotifier {
     if (st == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    final useFade = api.fadeEnabled;
-    if (useFade) {
-      _cancelFade();
+    final fadeMs = api.fadeEnabled ? 450 : 0;
+    _cancelFade();
+    if (fadeMs > 0) {
       _volume = 0;
+      _pendingFadeInMs = fadeMs;
       await _player.setVolume(0);
+    } else {
+      _volume = 1;
+      _pendingFadeInMs = null;
+      await _player.setVolume(1);
+    }
+    // 若播放器已经处于 ready（只是暂停），状态流不会再发一次变化，这里直接开始淡入。
+    if (_player.processingState == ProcessingState.ready && _pendingFadeInMs != null) {
+      final ms = _pendingFadeInMs!;
+      _pendingFadeInMs = null;
+      unawaited(_player.play());
+      _fadeTo(1, ms: ms);
+      return;
     }
     unawaited(_player.play());
-    if (useFade) _fadeTo(1, ms: 300);
   }
 
   /// 暂停播放（供系统媒体控制调用）。开启音乐淡入淡出时先淡出再暂停。
   Future<void> pause() async {
     if (!_player.playing) return;
+    // 交叉淡化过程中暂停：先完成切换再暂停下一首，避免停在两首混音状态。
+    if (_crossfading) _finishCrossfade();
     if (api.fadeEnabled) {
+      _pendingFadeInMs = null;
       final done = Completer<void>();
-      _fadeTo(0, ms: 160, onDone: () {
+      _fadeTo(0, ms: 350, onDone: () {
         if (!done.isCompleted) done.complete();
       });
-      await done.future.timeout(const Duration(milliseconds: 450), onTimeout: () {});
+      await done.future.timeout(const Duration(milliseconds: 800), onTimeout: () {});
       _cancelFade();
     }
     await _player.pause();
     if (api.fadeEnabled) {
       // 暂停后把音量复原，下次续播再从 0 淡入。
       _volume = 1;
-      unawaited(_player.setVolume(1));
+      _setVol(_player, 1);
     }
   }
 
@@ -482,6 +744,7 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _abortCrossfade();
     int nextIndex;
     if (shuffle && queue.length > 1) {
       final rnd = Random();
@@ -498,12 +761,18 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> seek(Duration d) async {
-    if (_outroStarted) {
-      // 手动拖动进度离开结尾区间时取消智能过渡的渐出，恢复音量。
-      _outroStarted = false;
+    if (_crossfading || _xfadePreparing) _abortCrossfade();
+    if (_pendingFadeInMs != null) {
+      _pendingFadeInMs = null;
       _cancelFade();
       _volume = 1;
-      unawaited(_player.setVolume(1));
+      _setVol(_player, 1);
+    }
+    if (_volume < 0.99) {
+      // 手动拖动进度时把淡出中的音量恢复。
+      _cancelFade();
+      _volume = 1;
+      _setVol(_player, 1);
     }
     position = d;
     positionListenable.value = d;
@@ -545,13 +814,18 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _cancelFade();
+    _abortCrossfade();
     api.removeListener(_onApiChanged);
     for (final s in _subs) {
+      s.cancel();
+    }
+    for (final s in _playerSubs) {
       s.cancel();
     }
     positionListenable.dispose();
     currentListenable.dispose();
     _player.dispose();
+    _sparePlayer?.dispose();
     super.dispose();
   }
 }

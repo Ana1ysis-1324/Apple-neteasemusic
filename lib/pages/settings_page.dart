@@ -215,7 +215,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         children: [
                           _SettingSwitch(
                             title: '智能过渡',
-                            desc: '切歌时提前渐出、下一首渐入，过渡更连贯',
+                            desc: '歌曲结尾自动与下一首重叠交叉淡化，过渡更连贯',
                             value: api.smartTransition,
                             onChanged: (v) async {
                               await _setSetting(smartTransition: v);
@@ -225,7 +225,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           const _InsetDivider(),
                           _SettingSwitch(
                             title: '音乐淡入淡出',
-                            desc: '播放、暂停时音量平滑渐变，不突兀',
+                            desc: '开始播放、暂停时音量平滑渐变，不突兀',
                             value: api.fadeEnabled,
                             onChanged: (v) async {
                               await _setSetting(fadeEnabled: v);
@@ -363,7 +363,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _card(
                       child: Column(
                         children: [
-                          const _AboutRow('版本', '1.1.9 (20)'),
+                          const _AboutRow('版本', '1.2.0 (21)'),
                           const _InsetDivider(),
                           const _AboutRow('界面风格', 'MeiloX'),
                           const _InsetDivider(),
