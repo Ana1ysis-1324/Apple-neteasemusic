@@ -113,6 +113,8 @@
 4. **最终方案：内置 WebView 网页登录（唯一保留）**
    用 `flutter_inappwebview` 在 App 内打开官方登录页 `music.163.com/login`，让用户在官方页面里完成短信 / 密码 / 扫码以及可能出现的官方行为验证码。原生侧每 1.5 秒通过 `CookieManager.getCookies()` 检查是否出现 `MUSIC_U`，拿到后把整串 Cookie 交给 `loginWithCookie()`（内部校验方法，用户无需感知）：先备份当前登录态，写入新 Cookie，调用 `refreshProfile` 校验，校验失败则回滚并提示重试，成功后清缓存、持久化并通知界面刷新。
 
+（v1.3.0 起为 Windows 桌面端重新加入手机号 + 验证码登录作为网页登录的备选：仅桌面端登录弹层可见，按 6.6 节调用 weapi 的 `/api/sms/captcha/sent` 与 `/api/login/cellphone`，登录成功后校验 `MUSIC_U` 与用户资料再保存；手机端仍只保留网页登录。）
+
 之所以网页登录有效：**认证动作完全发生在官方页面内**，账号级风控看到的是正常的官方网页登录流程，无法区分宿主是浏览器还是 App 的 WebView。既然只有这一条路径稳定可用，v1.0.7 就删除了扫码、手机号、Cookie 粘贴三套 UI 与对应的客户端方法（`qrKey` / `qrCheck` / `sendLoginCaptcha` / `loginWithCellphone`）及 `qr_flutter` 依赖，登录弹层简化为一个「打开官方登录页」按钮加操作说明，减少误导和维护成本。
 
 ---
