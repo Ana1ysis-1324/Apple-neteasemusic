@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app_scope.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/meilox_ui.dart';
 import '../widgets/mini_player.dart';
 import 'charts_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
+import 'login_sheet.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 
@@ -55,9 +59,8 @@ class _RootShellState extends State<RootShell> {
 
   void _openSearch() {
     HapticFeedback.lightImpact();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SearchPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const SearchPage()));
   }
 
   Widget _page(int i) {
@@ -67,6 +70,7 @@ class _RootShellState extends State<RootShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (usesTabletWide(context)) return _buildWide(context);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final navBottom = safeBottom + MeiloX.navBottomMargin;
     final navTop = navBottom + MeiloX.navHeight;
@@ -207,6 +211,409 @@ class _RootShellState extends State<RootShell> {
       ),
     );
   }
+
+  /// 平板横屏 / 桌面宽屏：左侧导航栏 + 右侧圆角内容卡片，底部悬浮横屏迷你播放器。
+  Widget _buildWide(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: mGrouped,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Positioned.fill(
+              child: RepaintBoundary(child: _AppBackdrop()),
+            ),
+            SafeArea(
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: MeiloX.wideNavWidth,
+                    child: _Sidebar(
+                      tab: _tab,
+                      onSelect: _select,
+                      onSearch: _openSearch,
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 10, 14, 12),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: mBg,
+                          borderRadius: BorderRadius.circular(
+                            MeiloX.wideContentRadius,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.07),
+                              blurRadius: 28,
+                              offset: const Offset(0, 10),
+                              spreadRadius: -8,
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            MeiloX.wideContentRadius,
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              IndexedStack(
+                                index: _tab,
+                                children: [
+                                  for (var i = 0; i < 4; i++)
+                                    TickerMode(
+                                      enabled: i == _tab,
+                                      child: RepaintBoundary(child: _page(i)),
+                                    ),
+                                ],
+                              ),
+                              Positioned(
+                                left: 20,
+                                right: 20,
+                                bottom: 14,
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 760,
+                                    ),
+                                    child: const RepaintBoundary(
+                                      child: LandscapeMiniPlayerCapsule(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 宽屏左侧导航栏：品牌标题、搜索入口、四个主要页面与底部账号卡片。
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({
+    required this.tab,
+    required this.onSelect,
+    required this.onSearch,
+  });
+
+  final int tab;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 22, 8, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: mAccent,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(
+                    Icons.music_note_rounded,
+                    color: Colors.white,
+                    size: 25,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '音乐',
+                      style: TextStyle(
+                        fontSize: 21,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        color: mText,
+                      ),
+                    ),
+                    Text(
+                      '网易云音乐',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        color: mText2,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SidebarSearch(onTap: onSearch),
+          const SizedBox(height: 22),
+          const Padding(
+            padding: EdgeInsets.only(left: 10, bottom: 8),
+            child: Text(
+              '浏览',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: mText2,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          _SidebarNavItem(
+            icon: Icons.home_rounded,
+            label: '首页',
+            selected: tab == 0,
+            onTap: () => onSelect(0),
+          ),
+          _SidebarNavItem(
+            icon: Icons.explore_rounded,
+            label: '发现',
+            selected: tab == 1,
+            onTap: () => onSelect(1),
+          ),
+          _SidebarNavItem(
+            icon: Icons.library_music_rounded,
+            label: '媒体库',
+            selected: tab == 2,
+            onTap: () => onSelect(2),
+          ),
+          _SidebarNavItem(
+            icon: Icons.settings_rounded,
+            label: '设置',
+            selected: tab == 3,
+            onTap: () => onSelect(3),
+          ),
+          const Spacer(),
+          _SidebarAccount(onTap: () => onSelect(3)),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarSearch extends StatelessWidget {
+  const _SidebarSearch({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.82),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.045),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.search_rounded, size: 19, color: mText2),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '搜索歌曲、歌手、歌单',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13.5, color: mText2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarNavItem extends StatelessWidget {
+  const _SidebarNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? mAccent : mText;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? mAccent.withValues(alpha: 0.11)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 23, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ),
+              if (selected)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    color: mAccent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarAccount extends StatelessWidget {
+  const _SidebarAccount({required this.onTap});
+
+  final VoidCallback onTap;
+
+  Future<void> _login(BuildContext context) async {
+    final ok = await showLoginSheet(context);
+    if (ok == true && context.mounted) showToast(context, '登录成功');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = AppScope.of(context).api;
+    return ListenableBuilder(
+      listenable: api,
+      builder: (context, _) {
+        final logged = api.isLoggedIn;
+        final profile = api.profile;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: logged ? onTap : () => _login(context),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+            ),
+            child: Row(
+              children: [
+                ClipOval(
+                  child: logged && profile != null
+                      ? NetImage(
+                          url: profile.avatarUrl,
+                          width: 36,
+                          height: 36,
+                          requestSize: 120,
+                          placeholderIconSize: 18,
+                        )
+                      : Container(
+                          width: 36,
+                          height: 36,
+                          color: mFill,
+                          child: const Icon(
+                            Icons.person_rounded,
+                            size: 20,
+                            color: mText2,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        logged ? (profile?.nickname ?? '已登录') : '未登录',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: mText,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        logged ? '网易云音乐账号' : '点击登录同步歌单',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: mText2),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: mText3,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// 应用底色：极淡的环境渐变 + 几团柔和的彩色光斑（顶部淡蓝紫、左下淡粉、
@@ -300,7 +707,10 @@ class _GlassIndicator extends StatelessWidget {
             Colors.white.withValues(alpha: 0.18),
           ],
         ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.65), width: 1.0),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.65),
+          width: 1.0,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.white.withValues(alpha: 0.35),

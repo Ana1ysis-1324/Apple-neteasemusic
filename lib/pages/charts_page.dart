@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
 import 'playlist_page.dart';
@@ -72,17 +73,20 @@ class _ChartsPageState extends State<ChartsPage> {
         onRefresh: _load,
         child: CustomScrollView(
           controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
           slivers: [
             MeiloXSliverHeader(
               title: '发现',
               controller: _scroll,
               actions: [
-                MeiloXProfilePill(
-                  onProfileTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsPage()),
+                if (!usesTabletWide(context))
+                  MeiloXProfilePill(
+                    onProfileTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SettingsPage()),
+                    ),
                   ),
-                ),
               ],
             ),
             if (_loading && _list == null)
@@ -97,7 +101,11 @@ class _ChartsPageState extends State<ChartsPage> {
                   icon: Icons.cloud_off_rounded,
                   title: '榜单加载失败',
                   desc: _error,
-                  action: AppButton(label: '重试', icon: Icons.refresh_rounded, onTap: _load),
+                  action: AppButton(
+                    label: '重试',
+                    icon: Icons.refresh_rounded,
+                    onTap: _load,
+                  ),
                 ),
               )
             else if (_list!.isEmpty)
@@ -140,24 +148,21 @@ class _ChartsPageState extends State<ChartsPage> {
                     mainAxisSpacing: 20,
                     childAspectRatio: 0.74,
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) {
-                      final p = _list![i];
-                      return PlaylistCard(
-                        playlist: p,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => PlaylistPage(
-                              id: p.id,
-                              initialName: p.name,
-                              initialCover: p.cover,
-                            ),
+                  delegate: SliverChildBuilderDelegate((context, i) {
+                    final p = _list![i];
+                    return PlaylistCard(
+                      playlist: p,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PlaylistPage(
+                            id: p.id,
+                            initialName: p.name,
+                            initialCover: p.cover,
                           ),
                         ),
-                      );
-                    },
-                    childCount: _list!.length,
-                  ),
+                      ),
+                    );
+                  }, childCount: _list!.length),
                 ),
               ),
               SliverToBoxAdapter(

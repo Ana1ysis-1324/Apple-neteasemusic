@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api/netease_client.dart';
 import '../app_scope.dart';
+import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
@@ -96,164 +97,199 @@ class _EqualizerPageState extends State<EqualizerPage> {
                 background: mGrouped,
               ),
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sectionLabel('开关'),
-                    _card(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!PlayerController.eqSupported) ...[
+                          const SizedBox(height: 16),
+                          _card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    '启用均衡器',
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: mText,
-                                    ),
+                                  const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: mText2,
                                   ),
-                                  SizedBox(height: 3),
-                                  Text(
-                                    '使用系统均衡器调节各频段增益，播放中实时生效',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: mText2,
-                                      height: 1.35,
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      '当前系统不支持系统均衡器音效，均衡器调节仅 Android 端生效。',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: mText2,
+                                        height: 1.4,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            Switch(value: enabled, onChanged: _setEnabled),
-                          ],
-                        ),
-                      ),
-                    ),
-                    _sectionLabel('预设'),
-                    _card(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final p in kEqPresets)
-                              _PresetChip(
-                                label: p.name,
-                                selected: enabled && api.eqPreset == p.id,
-                                onTap: () => _pickPreset(p),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    _sectionLabel('频段调节'),
-                    _card(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                        child: Column(
-                          children: [
-                            Opacity(
-                              opacity: enabled ? 1 : 0.45,
-                              child: IgnorePointer(
-                                ignoring: !enabled,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    for (
-                                      var i = 0;
-                                      i < kEqBandFreqs.length;
-                                      i++
-                                    )
-                                      Expanded(
-                                        child: _BandColumn(
-                                          label: kEqBandLabels[i],
-                                          gain: gains[i],
-                                          onChanged: (v) => _setGain(i, v),
+                          ),
+                        ],
+                        _sectionLabel('开关'),
+                        _card(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '启用均衡器',
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: mText,
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (!enabled)
-                              const Padding(
-                                padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
-                                child: Text(
-                                  '开启均衡器后可拖动滑块调节各频段',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: mText2,
+                                      SizedBox(height: 3),
+                                      Text(
+                                        '使用系统均衡器调节各频段增益，播放中实时生效',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: mText2,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            const SizedBox(height: 4),
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 12,
-                                right: 4,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
+                                Switch(value: enabled, onChanged: _setEnabled),
+                              ],
+                            ),
+                          ),
+                        ),
+                        _sectionLabel('预设'),
+                        _card(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final p in kEqPresets)
+                                  _PresetChip(
+                                    label: p.name,
+                                    selected: enabled && api.eqPreset == p.id,
+                                    onTap: () => _pickPreset(p),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        _sectionLabel('频段调节'),
+                        _card(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                            child: Column(
+                              children: [
+                                Opacity(
+                                  opacity: enabled ? 1 : 0.45,
+                                  child: IgnorePointer(
+                                    ignoring: !enabled,
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < kEqBandFreqs.length;
+                                          i++
+                                        )
+                                          Expanded(
+                                            child: _BandColumn(
+                                              label: kEqBandLabels[i],
+                                              gain: gains[i],
+                                              onChanged: (v) => _setGain(i, v),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (!enabled)
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
                                     child: Text(
-                                      api.eqPreset == 'custom'
-                                          ? '当前：自定义'
-                                          : '当前预设：${enabled ? _presetName(api) : '${_presetName(api)}（未启用）'}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
+                                      '开启均衡器后可拖动滑块调节各频段',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
                                         color: mText2,
                                       ),
                                     ),
                                   ),
-                                  TextButton(
-                                    onPressed: api.eqPreset == 'flat'
-                                        ? null
-                                        : _reset,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: mAccent,
-                                      disabledForegroundColor: mText3,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    child: const Text(
-                                      '重置',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                                const SizedBox(height: 4),
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 12,
+                                    right: 4,
                                   ),
-                                ],
-                              ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          api.eqPreset == 'custom'
+                                              ? '当前：自定义'
+                                              : '当前预设：${enabled ? _presetName(api) : '${_presetName(api)}（未启用）'}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: mText2,
+                                          ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: api.eqPreset == 'flat'
+                                            ? null
+                                            : _reset,
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: mAccent,
+                                          disabledForegroundColor: mText3,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        child: const Text(
+                                          '重置',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
-                      child: Text(
-                        '增益范围 -12 dB ~ +12 dB。均衡器基于安卓系统音效，不同机型支持的频段数量略有差异，应用会按频率自动映射；部分机型或蓝牙设备可能不支持，此时设置不会生效。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: mText2,
-                          height: 1.55,
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
+                          child: Text(
+                            '增益范围 -12 dB ~ +12 dB。均衡器基于安卓系统音效，不同机型支持的频段数量略有差异，应用会按频率自动映射；部分机型或蓝牙设备可能不支持，此时设置不会生效。',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mText2,
+                              height: 1.55,
+                            ),
+                          ),
                         ),
-                      ),
+                        SizedBox(height: 32 + MeiloX.bottomInset(context)),
+                      ],
                     ),
-                    SizedBox(height: 32 + MeiloX.bottomInset(context)),
-                  ],
+                  ),
                 ),
               ),
             ],

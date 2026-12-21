@@ -10,26 +10,29 @@ import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
 
-/// 网页登录是否可用（需要 Android / iOS 的 WebView）
-bool get webLoginSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+/// 网页登录是否可用（Android / iOS 的原生 WebView，以及 Windows 的 WebView2）
+bool get webLoginSupported =>
+    !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isWindows);
 
 /// 打开内置网页登录：加载网易云官方登录页，登录成功后自动读取 Cookie 并完成登录。
 Future<bool?> openWebLogin(BuildContext context) {
-  return Navigator.of(context).push<bool>(
-    MaterialPageRoute(
-      builder: (_) => Theme(
-        data: buildAppTheme(),
-        child: const AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.light,
-            statusBarBrightness: Brightness.dark,
+  return Navigator.of(context)
+      .push<bool>(
+        MaterialPageRoute(
+          builder: (_) => Theme(
+            data: buildAppTheme(),
+            child: const AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark,
+              ),
+              child: WebLoginPage(),
+            ),
           ),
-          child: WebLoginPage(),
         ),
-      ),
-    ),
-  ).whenComplete(applySystemUi);
+      )
+      .whenComplete(applySystemUi);
 }
 
 class WebLoginPage extends StatefulWidget {
@@ -54,7 +57,10 @@ class _WebLoginPageState extends State<WebLoginPage> {
     super.initState();
     // 清掉旧的网页登录态，避免误读上一个账号的 Cookie
     unawaited(_cookies.deleteAllCookies().catchError((_) => false));
-    _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => _checkCookies());
+    _poll = Timer.periodic(
+      const Duration(milliseconds: 1500),
+      (_) => _checkCookies(),
+    );
   }
 
   @override
@@ -102,7 +108,9 @@ class _WebLoginPageState extends State<WebLoginPage> {
       if (!mounted) return;
       setState(() {
         _finishing = false;
-        _error = e is ApiException ? '已检测到登录，但校验失败：${e.message}' : '登录校验失败，请点击重试';
+        _error = e is ApiException
+            ? '已检测到登录，但校验失败：${e.message}'
+            : '登录校验失败，请点击重试';
       });
     }
   }
@@ -125,7 +133,9 @@ class _WebLoginPageState extends State<WebLoginPage> {
               child: Stack(
                 children: [
                   InAppWebView(
-                    initialUrlRequest: URLRequest(url: WebUri('https://music.163.com/login')),
+                    initialUrlRequest: URLRequest(
+                      url: WebUri('https://music.163.com/login'),
+                    ),
                     initialSettings: InAppWebViewSettings(
                       javaScriptEnabled: true,
                       domStorageEnabled: true,
@@ -180,18 +190,32 @@ class _WebLoginPageState extends State<WebLoginPage> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline_rounded, size: 18, color: Color(0xFFFF9F0A)),
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: Color(0xFFFF9F0A),
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 _error!,
-                                style: const TextStyle(fontSize: 13, color: Colors.white, height: 1.4),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.white,
+                                  height: 1.4,
+                                ),
                               ),
                             ),
                             TextButton(
                               onPressed: _retryCheck,
-                              style: TextButton.styleFrom(foregroundColor: kAccent, minimumSize: Size.zero),
-                              child: const Text('重试', style: TextStyle(fontWeight: FontWeight.w600)),
+                              style: TextButton.styleFrom(
+                                foregroundColor: kAccent,
+                                minimumSize: Size.zero,
+                              ),
+                              child: const Text(
+                                '重试',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
                             ),
                           ],
                         ),
@@ -205,9 +229,23 @@ class _WebLoginPageState extends State<WebLoginPage> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: const [
-                            SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)),
+                            SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            ),
                             SizedBox(height: 14),
-                            Text('登录成功，正在同步账号…', style: TextStyle(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w500)),
+                            Text(
+                              '登录成功，正在同步账号…',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -238,7 +276,10 @@ class _WebLoginPageState extends State<WebLoginPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: const [
-                Text('网易云官方网页登录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  '网易云官方网页登录',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
                 Text(
                   '短信、密码或扫码均可，登录后自动返回',
                   style: TextStyle(fontSize: 11.5, color: kSub, height: 1.4),

@@ -185,82 +185,120 @@ class _SearchPageState extends State<SearchPage> {
       backgroundColor: mBg,
       extendBody: true,
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 10, 6),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
-                    constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-                    padding: EdgeInsets.zero,
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: mFill,
-                        borderRadius: BorderRadius.circular(13),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 980),
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 10, 6),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 20,
+                          color: mText,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 42,
+                          minHeight: 42,
+                        ),
+                        padding: EdgeInsets.zero,
                       ),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 10),
-                          const Icon(Icons.search_rounded, size: 20, color: mText2),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: TextField(
-                              controller: _controller,
-                              focusNode: _focus,
-                              textInputAction: TextInputAction.search,
-                              onSubmitted: _runSearch,
-                              style: const TextStyle(fontSize: 15.5, color: mText),
-                              decoration: const InputDecoration(
-                                isCollapsed: true,
-                                border: InputBorder.none,
-                                hintText: '歌曲、歌手、歌单',
-                                hintStyle: TextStyle(color: mText2, fontSize: 15.5),
+                      Expanded(
+                        child: Container(
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: mFill,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 10),
+                              const Icon(
+                                Icons.search_rounded,
+                                size: 20,
+                                color: mText2,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: TextField(
+                                  controller: _controller,
+                                  focusNode: _focus,
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: _runSearch,
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    color: mText,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    isCollapsed: true,
+                                    border: InputBorder.none,
+                                    hintText: '歌曲、歌手、歌单',
+                                    hintStyle: TextStyle(
+                                      color: mText2,
+                                      fontSize: 15.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _controller,
+                                builder: (context, value, _) {
+                                  if (value.text.isEmpty)
+                                    return const SizedBox(width: 8);
+                                  return GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _clear,
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      child: Icon(
+                                        Icons.cancel_rounded,
+                                        size: 18,
+                                        color: mText2,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_focus.hasFocus || _q.isNotEmpty)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _cancel,
+                          child: const Padding(
+                            padding: EdgeInsets.only(
+                              left: 8,
+                              right: 4,
+                              top: 8,
+                              bottom: 8,
+                            ),
+                            child: Text(
+                              '取消',
+                              style: TextStyle(
+                                color: mText,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _controller,
-                            builder: (context, value, _) {
-                              if (value.text.isEmpty) return const SizedBox(width: 8);
-                              return GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _clear,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 8),
-                                  child: Icon(Icons.cancel_rounded, size: 18, color: mText2),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_focus.hasFocus || _q.isNotEmpty)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _cancel,
-                      child: const Padding(
-                        padding: EdgeInsets.only(left: 8, right: 4, top: 8, bottom: 8),
-                        child: Text(
-                          '取消',
-                          style: TextStyle(color: mText, fontSize: 15, fontWeight: FontWeight.w500),
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+                Expanded(child: _body(context)),
+              ],
             ),
-            Expanded(child: _body(context)),
-          ],
+          ),
         ),
       ),
     );
@@ -272,13 +310,11 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Row(
-            children: [
-              _segmented(),
-            ],
-          ),
+          child: Row(children: [_segmented()]),
         ),
-        Expanded(child: _tab == 0 ? _songsView(context) : _playlistsView(context)),
+        Expanded(
+          child: _tab == 0 ? _songsView(context) : _playlistsView(context),
+        ),
       ],
     );
   }
@@ -351,7 +387,11 @@ class _SearchPageState extends State<SearchPage> {
             const Expanded(
               child: Text(
                 '搜索历史',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: mText),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: mText,
+                ),
               ),
             ),
             GestureDetector(
@@ -359,7 +399,10 @@ class _SearchPageState extends State<SearchPage> {
               onTap: _clearHistory,
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Text('清除', style: TextStyle(fontSize: 13.5, color: mText2)),
+                child: Text(
+                  '清除',
+                  style: TextStyle(fontSize: 13.5, color: mText2),
+                ),
               ),
             ),
           ],
@@ -374,12 +417,18 @@ class _SearchPageState extends State<SearchPage> {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _runSearch(h),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: mFill,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: Text(h, style: const TextStyle(fontSize: 13.5, color: mText)),
+                    child: Text(
+                      h,
+                      style: const TextStyle(fontSize: 13.5, color: mText),
+                    ),
                   ),
                 ),
               )
@@ -396,7 +445,11 @@ class _SearchPageState extends State<SearchPage> {
         icon: Icons.cloud_off_rounded,
         title: '搜索暂时受限',
         desc: _errorSongs,
-        action: AppButton(label: '重试', icon: Icons.refresh_rounded, onTap: () => _runSearch(_q)),
+        action: AppButton(
+          label: '重试',
+          icon: Icons.refresh_rounded,
+          onTap: () => _runSearch(_q),
+        ),
       );
     }
     if (_songs.isEmpty) {
@@ -412,7 +465,9 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, song, _) {
         final curId = song?.id;
         return ListView.builder(
-          padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom + 66),
+          padding: EdgeInsets.only(
+            bottom: 24 + MediaQuery.paddingOf(context).bottom + 66,
+          ),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           itemCount: _songs.length,
           itemBuilder: (_, i) => SongTile(
@@ -452,7 +507,12 @@ class _SearchPageState extends State<SearchPage> {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 900 ? 4 : (w >= 600 ? 3 : 2);
     return GridView.builder(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom + 66),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom + 66,
+      ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: cols,

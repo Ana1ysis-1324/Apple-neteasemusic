@@ -74,7 +74,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
           leading: Center(
             child: IconButton(
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 20,
+                color: mText,
+              ),
               padding: EdgeInsets.zero,
             ),
           ),
@@ -82,7 +86,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
             widget.initialName ?? '歌单',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText),
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: mText,
+            ),
           ),
         ),
         bottomNavigationBar: const MiniPlayer(safeBottom: true),
@@ -112,67 +120,84 @@ class _PlaylistPageState extends State<PlaylistPage> {
         valueListenable: player.currentListenable,
         builder: (context, song, _) {
           final curId = song?.id;
-          return CustomScrollView(
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                backgroundColor: Colors.transparent,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-                flexibleSpace: const GlassBarBackground(opacity: 0.28),
-                leading: Center(
-                  child: IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
-                    padding: EdgeInsets.zero,
-                  ),
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 980),
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                title: Text(
-                  pl.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: mText),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: RepaintBoundary(
-                  child: _header(context, pl, tracks, player),
-                ),
-              ),
-              if (tracks.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: MeiloXEmpty(
-                    icon: Icons.music_off_rounded,
-                    title: '歌单里还没有歌曲',
-                  ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: tracks.length,
-                  itemBuilder: (_, i) => Column(
-                    children: [
-                      SongTile(
-                        song: tracks[i],
-                        showCover: true,
-                        showAlbum: true,
-                        isCurrent: tracks[i].id == curId,
-                        onTap: () => player.playQueue(tracks, start: i),
-                      ),
-                      if (i < tracks.length - 1)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 74),
-                          child: Container(height: 0.5, color: mSeparator),
+                slivers: [
+                  SliverAppBar(
+                    pinned: true,
+                    backgroundColor: Colors.transparent,
+                    surfaceTintColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    flexibleSpace: const GlassBarBackground(opacity: 0.28),
+                    leading: Center(
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 20,
+                          color: mText,
                         ),
-                    ],
+                        padding: EdgeInsets.zero,
+                      ),
+                    ),
+                    title: Text(
+                      pl.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w600,
+                        color: mText,
+                      ),
+                    ),
                   ),
-                ),
-              SliverToBoxAdapter(
-                child: SizedBox(height: 94 + MediaQuery.paddingOf(context).bottom),
+                  SliverToBoxAdapter(
+                    child: RepaintBoundary(
+                      child: _header(context, pl, tracks, player),
+                    ),
+                  ),
+                  if (tracks.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: MeiloXEmpty(
+                        icon: Icons.music_off_rounded,
+                        title: '歌单里还没有歌曲',
+                      ),
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: tracks.length,
+                      itemBuilder: (_, i) => Column(
+                        children: [
+                          SongTile(
+                            song: tracks[i],
+                            showCover: true,
+                            showAlbum: true,
+                            isCurrent: tracks[i].id == curId,
+                            onTap: () => player.playQueue(tracks, start: i),
+                          ),
+                          if (i < tracks.length - 1)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 74),
+                              child: Container(height: 0.5, color: mSeparator),
+                            ),
+                        ],
+                      ),
+                    ),
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 94 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           );
         },
       ),
@@ -290,7 +315,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     AppButton(
                       label: '播放',
                       icon: Icons.play_arrow_rounded,
-                      onTap: tracks.isEmpty ? null : () => player.playQueue(tracks),
+                      onTap: tracks.isEmpty
+                          ? null
+                          : () => player.playQueue(tracks),
                     ),
                     const SizedBox(width: 10),
                     AppButton(
@@ -317,7 +344,6 @@ class _PlaylistPageState extends State<PlaylistPage> {
     );
   }
 }
-
 
 /// 歌单头部背景：用封面主色的浅色调渐变，替代原来对封面做 sigma=55 的高斯模糊。
 ///

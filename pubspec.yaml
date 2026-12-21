@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.4+25
+version: 1.3.0+26
 
 environment:
   sdk: ^3.14.3
@@ -45,6 +45,10 @@ dependencies:
   g1455: ^0.5.0
   audio_service: ^0.18.19
   path_provider: ^2.1.5
+  # Windows 端音频后端：just_audio 在 Windows 没有官方实现，使用 media_kit 接管
+  # （Android / iOS 仍走 just_audio 原生实现，不受影响）。
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_windows_audio: any
 
 dev_dependencies:
   flutter_test:

@@ -523,6 +523,68 @@ class NetEaseClient extends ChangeNotifier {
     return _profile;
   }
 
+  static final RegExp _phonePattern = RegExp(r'^1[3-9]\d{9}$');
+
+  String _errorMessage(Map<String, dynamic> j, String fallback) {
+    final m = (j['message'] ?? j['msg'])?.toString().trim() ?? '';
+    return m.isEmpty ? fallback : m;
+  }
+
+  /// 发送手机号登录验证码（Windows / 桌面端登录使用）。
+  Future<void> sendLoginCaptcha(String phone) async {
+    final p = phone.trim();
+    if (!_phonePattern.hasMatch(p)) {
+      throw const ApiException('请输入正确的 11 位手机号');
+    }
+    final j = await weapiRequest('/weapi/sms/captcha/sent', {
+      'cellphone': p,
+      'ctcode': '86',
+    });
+    final code = (j['code'] as num?)?.toInt();
+    if (code != 200) {
+      throw ApiException(_errorMessage(j, '验证码发送失败，请稍后重试'));
+    }
+  }
+
+  /// 手机号 + 短信验证码登录（Windows 端没有内置网页登录，改用官方登录接口）。
+  Future<void> loginWithCellphone(String phone, String captcha) async {
+    final p = phone.trim();
+    final c = captcha.trim();
+    if (!_phonePattern.hasMatch(p)) {
+      throw const ApiException('请输入正确的 11 位手机号');
+    }
+    if (c.length < 4) throw const ApiException('请输入短信验证码');
+    final backupCookie = Map<String, String>.from(_cookie);
+    final backupProfile = _profile;
+    void restore() {
+      _cookie
+        ..clear()
+        ..addAll(backupCookie);
+      _profile = backupProfile;
+      _saveSession();
+    }
+
+    final j = await weapiRequest('/weapi/login/cellphone', {
+      'phone': p,
+      'countrycode': '86',
+      'captcha': c,
+      'rememberLogin': 'true',
+    });
+    final code = (j['code'] as num?)?.toInt();
+    if (code != 200 || !isLoggedIn) {
+      restore();
+      throw ApiException(_errorMessage(j, '登录失败，请检查手机号与验证码'));
+    }
+    final prof = await refreshProfile(notify: false);
+    if (prof == null) {
+      restore();
+      throw const ApiException('登录状态校验失败，请重试');
+    }
+    _saveSession();
+    clearCaches();
+    notifyListeners();
+  }
+
   /// 网页登录读取到官方 Cookie 后调用：校验并保存登录态。
   /// 普通用户无需手动粘贴 Cookie。
   Future<void> loginWithCookie(String cookieStr) async {

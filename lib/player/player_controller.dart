@@ -55,8 +55,16 @@ class PlayerController extends ChangeNotifier {
   /// 是否已因均衡器加载失败而降级为普通播放器（只降级一次）。
   bool _eqFallbackTried = false;
 
+  /// 系统均衡器（AndroidEqualizer）仅在 Android 可用；Windows / 桌面端的
+  /// media_kit 后端不支持该音效管道，直接创建普通播放器。
+  static bool get eqSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   /// 创建一个带均衡器管道的播放器（just_audio 的 AudioEffect 不能跨播放器共用）。
-  ({AudioPlayer player, AndroidEqualizer equalizer}) _newPlayer() {
+  ({AudioPlayer player, AndroidEqualizer? equalizer}) _newPlayer() {
+    if (!eqSupported) {
+      return (player: AudioPlayer(handleInterruptions: false), equalizer: null);
+    }
     final eq = AndroidEqualizer();
     final player = AudioPlayer(
       handleInterruptions: false,
@@ -1097,7 +1105,6 @@ class PlayerController extends ChangeNotifier {
         repeatMode = RepeatMode.off;
     }
     notifyListeners();
-    onToast?.call('已切换为「$playbackModeLabel」');
   }
 
   Future<void> toggleLike() async {

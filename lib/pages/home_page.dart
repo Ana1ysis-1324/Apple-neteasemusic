@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +7,7 @@ import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
 import 'login_sheet.dart';
@@ -191,9 +192,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
   }
 
   void _onSourceTap() {
@@ -238,7 +238,13 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  NetImage(url: song.cover, width: 56, height: 56, radius: 8, requestSize: 200),
+                  NetImage(
+                    url: song.cover,
+                    width: 56,
+                    height: 56,
+                    radius: 8,
+                    requestSize: 200,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -248,7 +254,10 @@ class _HomePageState extends State<HomePage> {
                           song.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -309,6 +318,11 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
+    final wide = usesTabletWide(context);
+    final heroW = wide ? 282.0 : 225.0;
+    final heroH = wide ? 344.0 : 300.0;
+    final cardW = wide ? 172.0 : 146.0;
+    final listH = wide ? 256.0 : 230.0;
     final dailySongs = d.daily;
     final recSongs = d.newSongs.isNotEmpty ? d.newSongs : dailySongs;
     final seed = recSongs.isNotEmpty
@@ -320,8 +334,8 @@ class _HomePageState extends State<HomePage> {
     final heartCover = dailySongs.length > 1
         ? dailySongs[1].cover
         : (recSongs.isNotEmpty
-            ? recSongs.first.cover
-            : (d.recommend.length > 1 ? d.recommend[1].cover : ''));
+              ? recSongs.first.cover
+              : (d.recommend.length > 1 ? d.recommend[1].cover : ''));
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -339,10 +353,11 @@ class _HomePageState extends State<HomePage> {
               title: '首页',
               controller: _scroll,
               actions: [
-                MeiloXProfilePill(
-                  onSourceTap: _onSourceTap,
-                  onProfileTap: _openSettings,
-                ),
+                if (!usesTabletWide(context))
+                  MeiloXProfilePill(
+                    onSourceTap: _onSourceTap,
+                    onProfileTap: _openSettings,
+                  ),
               ],
             ),
             SliverToBoxAdapter(
@@ -363,7 +378,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 26),
                   SizedBox(
-                    height: 300,
+                    height: heroH,
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
@@ -371,6 +386,8 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         _RecommendHeroCard(
                           cover: dailyCover,
+                          width: heroW,
+                          height: heroH,
                           icon: const _DayCalendarGlyph(),
                           extLabel: '每日推荐',
                           title: '符合你口味的新鲜好歌',
@@ -379,6 +396,8 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(width: 12),
                         _RecommendHeroCard(
                           cover: heartCover,
+                          width: heroW,
+                          height: heroH,
                           icon: const Icon(
                             Icons.monitor_heart_rounded,
                             size: 17,
@@ -408,9 +427,9 @@ class _HomePageState extends State<HomePage> {
                     ),
                     _ThreeColumnSongList(
                       songs: recSongs,
-                      onTap: (i) => AppScope.of(context)
-                          .player
-                          .playQueue(recSongs, start: i),
+                      onTap: (i) =>
+                          AppScope.of(context).player
+                              .playQueue(recSongs, start: i),
                       onMore: (i) => _showSongSheet(context, recSongs, i),
                     ),
                   ],
@@ -430,7 +449,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                     SizedBox(
-                      height: 230,
+                      height: listH,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
@@ -438,7 +457,7 @@ class _HomePageState extends State<HomePage> {
                         itemCount: d.recommend.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 12),
                         itemBuilder: (context, i) => SizedBox(
-                          width: 146,
+                          width: cardW,
                           child: PlaylistCard(
                             playlist: d.recommend[i],
                             onTap: () => _openPlaylist(context, d.recommend[i]),
@@ -463,7 +482,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                     SizedBox(
-                      height: 230,
+                      height: listH,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
@@ -471,7 +490,7 @@ class _HomePageState extends State<HomePage> {
                         itemCount: d.toplist.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 12),
                         itemBuilder: (context, i) => SizedBox(
-                          width: 146,
+                          width: cardW,
                           child: PlaylistCard(
                             playlist: d.toplist[i],
                             onTap: () => _openPlaylist(context, d.toplist[i]),
@@ -499,6 +518,8 @@ class _RecommendHeroCard extends StatelessWidget {
     required this.extLabel,
     required this.title,
     required this.onTap,
+    this.width = 225,
+    this.height = 300,
   });
 
   final String cover;
@@ -506,6 +527,8 @@ class _RecommendHeroCard extends StatelessWidget {
   final String extLabel;
   final String title;
   final VoidCallback onTap;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -513,8 +536,8 @@ class _RecommendHeroCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        width: 225,
-        height: 300,
+        width: width,
+        height: height,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           color: const Color(0xFF111112),
@@ -539,7 +562,11 @@ class _RecommendHeroCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFF3C3C3E), Color(0xFF1A1A1C), Color(0xFF050505)],
+                    colors: [
+                      Color(0xFF3C3C3E),
+                      Color(0xFF1A1A1C),
+                      Color(0xFF050505),
+                    ],
                   ),
                 ),
               ),
@@ -665,37 +692,47 @@ class _ThreeColumnSongList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenW = MediaQuery.sizeOf(context).width;
-    final columnWidth = min(304.0, screenW - 32 - 36);
-    final columns = (songs.length + 2) ~/ 3;
-    return SizedBox(
-      height: 160,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: columns,
-        itemBuilder: (context, col) {
-          return SizedBox(
-            width: columnWidth,
-            child: Padding(
-              padding: EdgeInsets.only(right: col == columns - 1 ? 0 : 12),
-              child: Column(
-                children: [
-                  for (var r = 0; r < 3; r++)
-                    if (col * 3 + r < songs.length)
-                      _HomeSongRow(
-                        song: songs[col * 3 + r],
-                        onTap: () => onTap(col * 3 + r),
-                        onMore: () => onMore(col * 3 + r),
-                        showDivider: r < 2 && (col * 3 + r + 1) < songs.length,
-                      ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final wide = usesTabletWide(context);
+    return LayoutBuilder(
+      builder: (context, cons) {
+        final avail = cons.maxWidth;
+        final peek = wide ? 56.0 : 36.0;
+        final columnWidth = max(
+          200.0,
+          min(wide ? 440.0 : 304.0, avail - 32 - peek),
+        );
+        final columns = (songs.length + 2) ~/ 3;
+        return SizedBox(
+          height: 160,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: columns,
+            itemBuilder: (context, col) {
+              return SizedBox(
+                width: columnWidth,
+                child: Padding(
+                  padding: EdgeInsets.only(right: col == columns - 1 ? 0 : 12),
+                  child: Column(
+                    children: [
+                      for (var r = 0; r < 3; r++)
+                        if (col * 3 + r < songs.length)
+                          _HomeSongRow(
+                            song: songs[col * 3 + r],
+                            onTap: () => onTap(col * 3 + r),
+                            onMore: () => onMore(col * 3 + r),
+                            showDivider:
+                                r < 2 && (col * 3 + r + 1) < songs.length,
+                          ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -722,73 +759,76 @@ class _HomeSongRow extends StatelessWidget {
           SizedBox(
             height: 48,
             child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Row(
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: const Color(0x14000000), width: 0.5),
-                  ),
-                  child: NetImage(
-                    url: song.cover,
-                    width: 48,
-                    height: 48,
-                    radius: 3.5,
-                    requestSize: 160,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w400,
-                          color: mText,
-                          height: 19 / 14.5,
-                        ),
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Row(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: const Color(0x14000000),
+                        width: 0.5,
                       ),
-                      const SizedBox(height: 1),
-                      Text(
-                        song.artistsText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w400,
-                          color: mText2,
-                          height: 17 / 12.2,
-                        ),
-                      ),
-                    ],
+                    ),
+                    child: NetImage(
+                      url: song.cover,
+                      width: 48,
+                      height: 48,
+                      radius: 3.5,
+                      requestSize: 160,
+                    ),
                   ),
-                ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onMore,
-                  child: const SizedBox(
-                    width: 40,
-                    height: 48,
-                    child: Center(
-                      child: Icon(
-                        Icons.more_horiz_rounded,
-                        size: 22,
-                        color: Color(0xFF7A7A7E),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w400,
+                            color: mText,
+                            height: 19 / 14.5,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          song.artistsText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.2,
+                            fontWeight: FontWeight.w400,
+                            color: mText2,
+                            height: 17 / 12.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onMore,
+                    child: const SizedBox(
+                      width: 40,
+                      height: 48,
+                      child: Center(
+                        child: Icon(
+                          Icons.more_horiz_rounded,
+                          size: 22,
+                          color: Color(0xFF7A7A7E),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
           if (showDivider)
             Positioned(
@@ -796,12 +836,7 @@ class _HomeSongRow extends StatelessWidget {
               right: 0,
               bottom: 0,
               height: 8,
-              child: Center(
-                child: Container(
-                  height: 0.5,
-                  color: mSeparator,
-                ),
-              ),
+              child: Center(child: Container(height: 0.5, color: mSeparator)),
             ),
         ],
       ),
@@ -836,7 +871,14 @@ class _SheetAction extends StatelessWidget {
           children: [
             Icon(icon, size: 22, color: mText),
             const SizedBox(width: 10),
-            Text(label, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText)),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w500,
+                color: mText,
+              ),
+            ),
           ],
         ),
       ),

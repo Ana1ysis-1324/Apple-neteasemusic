@@ -4,6 +4,7 @@ import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
 import 'login_sheet.dart';
@@ -26,6 +27,7 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _loading = false;
   String? _error;
   bool _dailyBusy = false;
+
   /// 歌单分块当前选中项：0 = 创建的歌单，1 = 收藏的歌单。
   int _segment = 0;
   final ScrollController _scroll = ScrollController();
@@ -108,9 +110,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SettingsPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
   }
 
   Future<void> _openDaily() async {
@@ -200,17 +201,18 @@ class _LibraryPageState extends State<LibraryPage> {
       title: '媒体库',
       controller: _scroll,
       actions: [
-        MeiloXProfilePill(
-          onSourceTap: () {
-            final api = _api;
-            if (api == null || !api.isLoggedIn) {
-              _openLogin();
-            } else {
-              showToast(context, '当前音源：网易云音乐');
-            }
-          },
-          onProfileTap: _openSettings,
-        ),
+        if (!usesTabletWide(context))
+          MeiloXProfilePill(
+            onSourceTap: () {
+              final api = _api;
+              if (api == null || !api.isLoggedIn) {
+                _openLogin();
+              } else {
+                showToast(context, '当前音源：网易云音乐');
+              }
+            },
+            onProfileTap: _openSettings,
+          ),
       ],
     );
   }
@@ -220,7 +222,9 @@ class _LibraryPageState extends State<LibraryPage> {
       backgroundColor: Colors.transparent,
       body: CustomScrollView(
         controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         slivers: [
           _header(),
           SliverFillRemaining(
@@ -237,12 +241,20 @@ class _LibraryPageState extends State<LibraryPage> {
                       color: mFill,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.library_music_rounded, size: 38, color: mText2),
+                    child: const Icon(
+                      Icons.library_music_rounded,
+                      size: 38,
+                      color: mText2,
+                    ),
                   ),
                   const SizedBox(height: 18),
                   const Text(
                     '登录网易云音乐',
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: mText),
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: mText,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   const Text(
@@ -278,7 +290,9 @@ class _LibraryPageState extends State<LibraryPage> {
         onRefresh: () async => _refresh(),
         child: CustomScrollView(
           controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
           slivers: [
             _header(),
             SliverToBoxAdapter(
@@ -321,7 +335,11 @@ class _LibraryPageState extends State<LibraryPage> {
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: mText3, size: 24),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: mText3,
+                        size: 24,
+                      ),
                     ],
                   ),
                 ),
@@ -430,12 +448,20 @@ class _LibraryPageState extends State<LibraryPage> {
             children: [
               Text(
                 title,
-                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mText),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: mText,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 desc,
-                style: const TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: mText2,
+                  height: 1.4,
+                ),
               ),
             ],
           ),
@@ -622,7 +648,11 @@ class _QuickTile extends StatelessWidget {
                     ),
                   )
                 else
-                  Icon(Icons.arrow_forward_rounded, size: 17, color: foreground.withValues(alpha: 0.75)),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 17,
+                    color: foreground.withValues(alpha: 0.75),
+                  ),
               ],
             ),
             Column(

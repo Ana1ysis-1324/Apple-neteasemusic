@@ -3,6 +3,7 @@ import 'package:g1455/g1455.dart';
 
 import '../app_scope.dart';
 import '../theme.dart';
+import 'adaptive.dart';
 import 'common.dart';
 import 'glass.dart';
 
@@ -16,10 +17,26 @@ class MeiloX {
   static const double miniPlayerHeight = 50;
   static const double miniPlayerGap = 8;
 
+  // 平板横屏 / 桌面宽屏布局（左侧导航栏 + 右侧内容卡片 + 横屏迷你播放器）。
+  static const double wideNavWidth = 236;
+  static const double wideMiniHeight = 64;
+  static const double wideContentRadius = 24;
+
   /// 页面底部安全留白：底栏 + 迷你播放器 + 系统手势区。
+  ///
+  /// 宽屏（平板横屏 / Windows）没有底部导航，而是右侧内容区底部的横屏迷你
+  /// 播放器，因此只需要为它和间距留白。
   static double bottomInset(BuildContext context) {
     final safe = MediaQuery.paddingOf(context).bottom;
-    return safe + navBottomMargin + navHeight + 20 + miniPlayerHeight + miniPlayerGap;
+    if (usesTabletWide(context)) {
+      return safe + 16 + wideMiniHeight + 16;
+    }
+    return safe +
+        navBottomMargin +
+        navHeight +
+        20 +
+        miniPlayerHeight +
+        miniPlayerGap;
   }
 
   static double bottomBarTop(BuildContext context) {
@@ -43,42 +60,44 @@ class MeiloXTopGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassGestureWatcher(builder: (context, gesture) {
-      // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
-      final t = TickerMode.of(context) ? progress.clamp(0.0, 1.0) : 0.0;
-      return IgnorePointer(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (gesture)
-              GlassFallback(
-                finish: GlassStyles.bar,
-                presence: t,
-                child: const SizedBox.expand(),
-              )
-            else
-              GlassSurface(
-                borderRadius: BorderRadius.zero,
-                finish: GlassStyles.bar,
-                labelled: false,
-                presence: t,
-                child: const SizedBox.expand(),
-              ),
-            if (t > 0.02)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 0.5,
-                child: Opacity(
-                  opacity: (t * 0.7).clamp(0.0, 1.0),
-                  child: const ColoredBox(color: Color(0x1F000000)),
+    return GlassGestureWatcher(
+      builder: (context, gesture) {
+        // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
+        final t = TickerMode.of(context) ? progress.clamp(0.0, 1.0) : 0.0;
+        return IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (gesture)
+                GlassFallback(
+                  finish: GlassStyles.bar,
+                  presence: t,
+                  child: const SizedBox.expand(),
+                )
+              else
+                GlassSurface(
+                  borderRadius: BorderRadius.zero,
+                  finish: GlassStyles.bar,
+                  labelled: false,
+                  presence: t,
+                  child: const SizedBox.expand(),
                 ),
-              ),
-          ],
-        ),
-      );
-    });
+              if (t > 0.02)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 0.5,
+                  child: Opacity(
+                    opacity: (t * 0.7).clamp(0.0, 1.0),
+                    child: const ColoredBox(color: Color(0x1F000000)),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -161,7 +180,11 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
           ? Center(
               child: IconButton(
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: mText),
+                icon: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 20,
+                  color: mText,
+                ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               ),
@@ -175,21 +198,24 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
           duration: const Duration(milliseconds: 180),
           child: Text(
             widget.title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: mText),
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: mText,
+            ),
           ),
         ),
       ),
-      actions: [
-        ...widget.actions,
-        const SizedBox(width: 20),
-      ],
+      actions: [...widget.actions, const SizedBox(width: 20)],
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final top = MediaQuery.paddingOf(context).top;
           final maxH = widget.expandedHeight + top;
           final minH = kToolbarHeight + top;
           final h = constraints.maxHeight;
-          final t = maxH > minH ? ((maxH - h) / (maxH - minH)).clamp(0.0, 1.0) : 0.0;
+          final t = maxH > minH
+              ? ((maxH - h) / (maxH - minH)).clamp(0.0, 1.0)
+              : 0.0;
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -198,7 +224,11 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
                 child: Align(
                   alignment: Alignment.bottomLeft,
                   child: Padding(
-                    padding: EdgeInsets.only(left: widget.showBack ? 56 : 22, right: 22, bottom: 12),
+                    padding: EdgeInsets.only(
+                      left: widget.showBack ? 56 : 22,
+                      right: 22,
+                      bottom: 12,
+                    ),
                     child: Opacity(
                       opacity: (1 - t / 0.72).clamp(0.0, 1.0),
                       child: Text(
@@ -250,30 +280,32 @@ class GlassBarBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     // finish 实例按透明度缓存：避免每次重建都创建新的 finish 触发表面重绘。
     final finish = _finishFor(opacity);
-    return GlassGestureWatcher(builder: (context, gesture) {
-      final p = TickerMode.of(context) ? 1.0 : 0.0;
-      return IgnorePointer(
-        child: gesture
-            ? GlassFallback(finish: finish, presence: p, child: const SizedBox.expand())
-            : GlassSurface(
-                borderRadius: BorderRadius.zero,
-                finish: finish,
-                labelled: false,
-                presence: p,
-                child: const SizedBox.expand(),
-              ),
-      );
-    });
+    return GlassGestureWatcher(
+      builder: (context, gesture) {
+        final p = TickerMode.of(context) ? 1.0 : 0.0;
+        return IgnorePointer(
+          child: gesture
+              ? GlassFallback(
+                  finish: finish,
+                  presence: p,
+                  child: const SizedBox.expand(),
+                )
+              : GlassSurface(
+                  borderRadius: BorderRadius.zero,
+                  finish: finish,
+                  labelled: false,
+                  presence: p,
+                  child: const SizedBox.expand(),
+                ),
+        );
+      },
+    );
   }
 }
 
 /// 首页右上角的胶囊：音源图标 + 圆形头像，模仿 MeiloX 的合并操作按钮。
 class MeiloXProfilePill extends StatelessWidget {
-  const MeiloXProfilePill({
-    super.key,
-    this.onSourceTap,
-    this.onProfileTap,
-  });
+  const MeiloXProfilePill({super.key, this.onSourceTap, this.onProfileTap});
 
   final VoidCallback? onSourceTap;
   final VoidCallback? onProfileTap;
@@ -307,15 +339,29 @@ class MeiloXProfilePill extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: onSourceTap,
                 child: const Padding(
-                  padding: EdgeInsets.only(left: 13, right: 6, top: 8, bottom: 8),
-                  child: Icon(Icons.queue_music_rounded, size: 25, color: mText),
+                  padding: EdgeInsets.only(
+                    left: 13,
+                    right: 6,
+                    top: 8,
+                    bottom: 8,
+                  ),
+                  child: Icon(
+                    Icons.queue_music_rounded,
+                    size: 25,
+                    color: mText,
+                  ),
                 ),
               ),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onProfileTap,
                 child: Padding(
-                  padding: const EdgeInsets.only(left: 2, right: 6, top: 5, bottom: 5),
+                  padding: const EdgeInsets.only(
+                    left: 2,
+                    right: 6,
+                    top: 5,
+                    bottom: 5,
+                  ),
                   child: ClipOval(
                     child: avatar.isNotEmpty
                         ? NetImage(
@@ -330,7 +376,11 @@ class MeiloXProfilePill extends StatelessWidget {
                             height: 32,
                             color: const Color(0xFFE5E5EA),
                             alignment: Alignment.center,
-                            child: const Icon(Icons.person_rounded, size: 19, color: mText2),
+                            child: const Icon(
+                              Icons.person_rounded,
+                              size: 19,
+                              color: mText2,
+                            ),
                           ),
                   ),
                 ),
@@ -360,11 +410,17 @@ class MeiloXLoading extends StatelessWidget {
             const SizedBox(
               width: 24,
               height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: mAccent),
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: mAccent,
+              ),
             ),
             if (label != null) ...[
               const SizedBox(height: 12),
-              Text(label!, style: const TextStyle(fontSize: 13.5, color: mText2)),
+              Text(
+                label!,
+                style: const TextStyle(fontSize: 13.5, color: mText2),
+              ),
             ],
           ],
         ),
@@ -398,10 +454,25 @@ class MeiloXEmpty extends StatelessWidget {
           children: [
             Icon(icon, size: 48, color: mText3),
             const SizedBox(height: 14),
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText)),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: mText,
+              ),
+            ),
             if (desc != null) ...[
               const SizedBox(height: 6),
-              Text(desc!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: mText2, height: 1.45)),
+              Text(
+                desc!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: mText2,
+                  height: 1.45,
+                ),
+              ),
             ],
             if (action != null) ...[const SizedBox(height: 18), action!],
           ],

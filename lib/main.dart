@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/netease_client.dart';
@@ -14,11 +17,22 @@ import 'theme.dart';
 import 'widgets/glass.dart';
 import 'widgets/page_transitions.dart';
 
-final GlobalKey<ScaffoldMessengerState> rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
+final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   applySystemUi();
+  // Windows 端 just_audio 没有官方原生实现，改用 media_kit（libmpv）作为音频后端。
+  // 必须在创建任何 AudioPlayer 之前注册；Android / iOS 仍使用 just_audio 原生实现。
+  if (!kIsWeb && Platform.isWindows) {
+    try {
+      JustAudioMediaKit.title = '音乐';
+      JustAudioMediaKit.ensureInitialized(windows: true, linux: false);
+    } catch (e) {
+      debugPrint('JustAudioMediaKit init failed: $e');
+    }
+  }
   // 预编译液态玻璃着色器（g1455），避免首帧先无玻璃再突然出现。
   try {
     await GlassHost.precache(group: false, ripple: false);
@@ -49,7 +63,9 @@ Future<void> main() async {
     final m = rootMessengerKey.currentState;
     if (m == null) return;
     m.hideCurrentSnackBar();
-    m.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+    m.showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
   };
   // 后台校验登录态（不阻塞启动）
   unawaited(() async {

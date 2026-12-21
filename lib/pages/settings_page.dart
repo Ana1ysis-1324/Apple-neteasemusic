@@ -168,287 +168,316 @@ class _SettingsPageState extends State<SettingsPage> {
                 background: mGrouped,
               ),
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sectionLabel('账号'),
-                    _card(
-                      child: api.isLoggedIn
-                          ? _accountRow(
-                              avatar: api.profile?.avatarUrl ?? '',
-                              title: api.profile?.nickname ?? '已登录',
-                              subtitle: '网易云音乐账号',
-                              trailing: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _logout,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    '退出登录',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      color: mAccent,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : _accountRow(
-                              icon: Icons.person_rounded,
-                              title: '未登录',
-                              subtitle: '登录后可同步歌单与每日推荐',
-                              trailing: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _login,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    '去登录',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                      color: mAccent,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                    _sectionLabel('播放'),
-                    _card(
-                      child: Column(
-                        children: [
-                          _SettingSwitch(
-                            title: '智能过渡',
-                            desc: '歌曲结尾自动与下一首重叠交叉淡化，过渡更连贯',
-                            value: api.smartTransition,
-                            onChanged: (v) async {
-                              await _setSetting(smartTransition: v);
-                              if (mounted)
-                                showToast(context, v ? '已开启智能过渡' : '已关闭智能过渡');
-                            },
-                          ),
-                          const _InsetDivider(),
-                          _SettingSwitch(
-                            title: '音乐淡入淡出',
-                            desc: '开始播放、暂停时音量平滑渐变，不突兀',
-                            value: api.fadeEnabled,
-                            onChanged: (v) async {
-                              await _setSetting(fadeEnabled: v);
-                              if (mounted)
-                                showToast(
-                                  context,
-                                  v ? '已开启音乐淡入淡出' : '已关闭音乐淡入淡出',
-                                );
-                            },
-                          ),
-                          const _InsetDivider(),
-                          _SettingSwitch(
-                            title: '允许与其他应用同时播放',
-                            desc: '开启后，其他应用发声时本应用不会自动暂停',
-                            value: api.mixWithOtherApps,
-                            onChanged: (v) async {
-                              await _setSetting(mixWithOtherApps: v);
-                              if (mounted) {
-                                showToast(
-                                  context,
-                                  v ? '已允许与其他应用同时播放' : '已关闭，其他应用发声时会自动暂停',
-                                );
-                              }
-                            },
-                          ),
-                          const _InsetDivider(),
-                          _SettingValueRow(
-                            title: 'WiFi 下默认音质',
-                            value:
-                                kQualityLabels[api.wifiQuality] ??
-                                api.wifiQuality,
-                            onTap: () => _pickQuality(wifi: true),
-                          ),
-                          const _InsetDivider(),
-                          _SettingValueRow(
-                            title: '使用流量时默认音质',
-                            value:
-                                kQualityLabels[api.cellularQuality] ??
-                                api.cellularQuality,
-                            onTap: () => _pickQuality(wifi: false),
-                          ),
-                          const _InsetDivider(),
-                          _SettingValueRow(
-                            title: '均衡器',
-                            value: !api.eqEnabled
-                                ? '已关闭'
-                                : (api.eqPreset == 'custom'
-                                      ? '自定义'
-                                      : eqPresetById(api.eqPreset).name),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const EqualizerPage(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _sectionLabel('音源'),
-                    _card(
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                            child: Row(
-                              children: [
-                                const Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '备用解析音源',
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionLabel('账号'),
+                        _card(
+                          child: api.isLoggedIn
+                              ? _accountRow(
+                                  avatar: api.profile?.avatarUrl ?? '',
+                                  title: api.profile?.nickname ?? '已登录',
+                                  subtitle: '网易云音乐账号',
+                                  trailing: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _logout,
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 8,
+                                      ),
+                                      child: Text(
+                                        '退出登录',
                                         style: TextStyle(
-                                          fontSize: 15.5,
+                                          fontSize: 14,
                                           fontWeight: FontWeight.w500,
-                                          color: mText,
-                                        ),
-                                      ),
-                                      SizedBox(height: 3),
-                                      Text(
-                                        '官方接口拿不到地址时，用第三方服务兜底',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: mText2,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Switch(
-                                  value: _fallback,
-                                  onChanged: _toggleFallback,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const _InsetDivider(),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '解析服务地址（Meting 协议，{id} 代表歌曲 ID）',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: mText2,
-                                    height: 1.4,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Opacity(
-                                  opacity: _fallback ? 1 : 0.45,
-                                  child: TextField(
-                                    controller: _urlCtrl,
-                                    enabled: _fallback,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      height: 1.4,
-                                      color: mText,
-                                    ),
-                                    autocorrect: false,
-                                    keyboardType: TextInputType.url,
-                                    decoration: InputDecoration(
-                                      filled: true,
-                                      fillColor: mFill,
-                                      hintText: 'https://example.com/api?type=url&id={id}',
-                                      hintStyle: const TextStyle(
-                                        color: mText3,
-                                        fontSize: 13,
-                                      ),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                        borderSide: BorderSide.none,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                        borderSide: BorderSide.none,
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                        borderSide: const BorderSide(
                                           color: mAccent,
-                                          width: 1,
                                         ),
                                       ),
-                                      disabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                        borderSide: BorderSide.none,
+                                    ),
+                                  ),
+                                )
+                              : _accountRow(
+                                  icon: Icons.person_rounded,
+                                  title: '未登录',
+                                  subtitle: '登录后可同步歌单与每日推荐',
+                                  trailing: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _login,
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 8,
                                       ),
-                                      contentPadding: const EdgeInsets.all(12),
+                                      child: Text(
+                                        '去登录',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                          color: mAccent,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
+                        ),
+                        _sectionLabel('播放'),
+                        _card(
+                          child: Column(
+                            children: [
+                              _SettingSwitch(
+                                title: '智能过渡',
+                                desc: '歌曲结尾自动与下一首重叠交叉淡化，过渡更连贯',
+                                value: api.smartTransition,
+                                onChanged: (v) async {
+                                  await _setSetting(smartTransition: v);
+                                  if (mounted)
+                                    showToast(
+                                      context,
+                                      v ? '已开启智能过渡' : '已关闭智能过渡',
+                                    );
+                                },
+                              ),
+                              const _InsetDivider(),
+                              _SettingSwitch(
+                                title: '音乐淡入淡出',
+                                desc: '开始播放、暂停时音量平滑渐变，不突兀',
+                                value: api.fadeEnabled,
+                                onChanged: (v) async {
+                                  await _setSetting(fadeEnabled: v);
+                                  if (mounted)
+                                    showToast(
+                                      context,
+                                      v ? '已开启音乐淡入淡出' : '已关闭音乐淡入淡出',
+                                    );
+                                },
+                              ),
+                              const _InsetDivider(),
+                              _SettingSwitch(
+                                title: '允许与其他应用同时播放',
+                                desc: '开启后，其他应用发声时本应用不会自动暂停',
+                                value: api.mixWithOtherApps,
+                                onChanged: (v) async {
+                                  await _setSetting(mixWithOtherApps: v);
+                                  if (mounted) {
+                                    showToast(
+                                      context,
+                                      v ? '已允许与其他应用同时播放' : '已关闭，其他应用发声时会自动暂停',
+                                    );
+                                  }
+                                },
+                              ),
+                              const _InsetDivider(),
+                              _SettingValueRow(
+                                title: 'WiFi 下默认音质',
+                                value:
+                                    kQualityLabels[api.wifiQuality] ??
+                                    api.wifiQuality,
+                                onTap: () => _pickQuality(wifi: true),
+                              ),
+                              const _InsetDivider(),
+                              _SettingValueRow(
+                                title: '使用流量时默认音质',
+                                value:
+                                    kQualityLabels[api.cellularQuality] ??
+                                    api.cellularQuality,
+                                onTap: () => _pickQuality(wifi: false),
+                              ),
+                              const _InsetDivider(),
+                              _SettingValueRow(
+                                title: '均衡器',
+                                value: !api.eqEnabled
+                                    ? '已关闭'
+                                    : (api.eqPreset == 'custom'
+                                          ? '自定义'
+                                          : eqPresetById(api.eqPreset).name),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const EqualizerPage(),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _sectionLabel('音源'),
+                        _card(
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  8,
+                                  10,
+                                ),
+                                child: Row(
                                   children: [
                                     const Expanded(
-                                      child: Text(
-                                        '默认使用 api.injahow.cn 的公共解析服务，也可以换成你自己搭建的地址。只影响官方拿不到地址的歌曲。',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: mText2,
-                                          height: 1.5,
-                                        ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '备用解析音源',
+                                            style: TextStyle(
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: mText,
+                                            ),
+                                          ),
+                                          SizedBox(height: 3),
+                                          Text(
+                                            '官方接口拿不到地址时，用第三方服务兜底',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: mText2,
+                                              height: 1.35,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    AppButton(
-                                      label: '保存',
-                                      small: true,
-                                      busy: _saving,
-                                      onTap: _saving ? null : _saveUrl,
+                                    Switch(
+                                      value: _fallback,
+                                      onChanged: _toggleFallback,
                                     ),
                                   ],
                                 ),
-                              ],
+                              ),
+                              const _InsetDivider(),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  14,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      '解析服务地址（Meting 协议，{id} 代表歌曲 ID）',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: mText2,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Opacity(
+                                      opacity: _fallback ? 1 : 0.45,
+                                      child: TextField(
+                                        controller: _urlCtrl,
+                                        enabled: _fallback,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          height: 1.4,
+                                          color: mText,
+                                        ),
+                                        autocorrect: false,
+                                        keyboardType: TextInputType.url,
+                                        decoration: InputDecoration(
+                                          filled: true,
+                                          fillColor: mFill,
+                                          hintText: 'https://example.com/api?type=url&id={id}',
+                                          hintStyle: const TextStyle(
+                                            color: mText3,
+                                            fontSize: 13,
+                                          ),
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: BorderSide.none,
+                                          ),
+                                          enabledBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: BorderSide.none,
+                                          ),
+                                          focusedBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: const BorderSide(
+                                              color: mAccent,
+                                              width: 1,
+                                            ),
+                                          ),
+                                          disabledBorder: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            borderSide: BorderSide.none,
+                                          ),
+                                          contentPadding: const EdgeInsets.all(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            '默认使用 api.injahow.cn 的公共解析服务，也可以换成你自己搭建的地址。只影响官方拿不到地址的歌曲。',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: mText2,
+                                              height: 1.5,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        AppButton(
+                                          label: '保存',
+                                          small: true,
+                                          busy: _saving,
+                                          onTap: _saving ? null : _saveUrl,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _sectionLabel('关于'),
+                        _card(
+                          child: Column(
+                            children: [
+                              const _AboutRow('版本', '1.3.0 (26)'),
+                              const _InsetDivider(),
+                              const _AboutRow('界面风格', 'MeiloX'),
+                              const _InsetDivider(),
+                              const _AboutRow('音乐来源', '网易云音乐'),
+                            ],
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
+                          child: Text(
+                            '本应用为个人学习作品：主界面与播放页参考 MeiloX / Apple Music 风格，音乐数据与账号登录均来自网易云音乐官方网页接口，仅供交流学习使用，请支持正版音乐。',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mText2,
+                              height: 1.55,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    _sectionLabel('关于'),
-                    _card(
-                      child: Column(
-                        children: [
-                          const _AboutRow('版本', '1.2.4 (25)'),
-                          const _InsetDivider(),
-                          const _AboutRow('界面风格', 'MeiloX'),
-                          const _InsetDivider(),
-                          const _AboutRow('音乐来源', '网易云音乐'),
-                        ],
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
-                      child: Text(
-                        '本应用为个人学习作品：主界面与播放页参考 MeiloX / Apple Music 风格，音乐数据与账号登录均来自网易云音乐官方网页接口，仅供交流学习使用，请支持正版音乐。',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: mText2,
-                          height: 1.55,
                         ),
-                      ),
+                        SizedBox(height: 32 + MeiloX.bottomInset(context)),
+                      ],
                     ),
-                    SizedBox(height: 32 + MeiloX.bottomInset(context)),
-                  ],
+                  ),
                 ),
               ),
             ],

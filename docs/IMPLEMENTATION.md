@@ -12,7 +12,7 @@
 | --- | --- |
 | 界面 | v1.1.0 起主界面为 MeiloX / iOS 浅色风格：纯白背景、纯黑文字、iOS 红 `#FF453A` 强调色、大标题折叠导航栏、悬浮液态玻璃底栏；全屏播放页与网页登录页保留 Apple Music 深色风格（纯黑背景、`#FA2D48` 强调色、毛玻璃） |
 | 能力 | 登录网易云账号、听网易云的歌、拉取歌单 / 专辑 / 榜单 / 每日推荐、搜索、歌词同步 |
-| 跨平台 | 用 Flutter 编写，当前交付 Android APK，同时保留 iOS / Web / Linux 平台目录 |
+| 跨平台 | 用 Flutter 编写，当前交付 Android APK 与 Windows 桌面版（exe 压缩包），工程包含 Windows 桌面工程并保留 iOS / Web / Linux 平台目录；v1.3.0 起适配平板横屏与 Windows 宽屏布局 |
 | 可维护 | 网络层、加密、状态、UI 分层清晰，新增页面不需要改协议代码 |
 
 关键约束：网易云没有公开的开放接口给第三方播放器使用。因此所有能力都建立在**网页端 / 客户端使用的非公开接口**之上，实现时必须处理三件事：
@@ -135,7 +135,7 @@
 `lib/player/player_controller.dart`：
 
 - **音频引擎**：`just_audio`。Android 上底层是 ExoPlayer，天然支持流媒体、拖动、后台播放所需的音频焦点；iOS / macOS / Web 也有官方实现，符合「以后跨平台」的目标。
-- **播放队列**：`playQueue(List<Song>, start)` 保存队列与当前下标；`next` / `previous` 依据随机 / 循环模式推进。`_advance(delta, auto:)` 中区分手动切歌与自动播完：单曲循环时自动播完会重播当前曲，手动下一首则正常切歌。播放模式由 `PlaybackMode { loop, one, shuffle, order }` 表示（由 `shuffle` + `repeatMode` 推导），`cyclePlaybackMode()` 依次循环：列表循环（`repeatMode=all`）→ 单曲循环（`one`）→ 随机播放（`shuffle=true`）→ 顺序播放（`repeatMode=off`，播完最后一首停止），切换后 `notifyListeners` 并 toast 当前模式（v1.2.4）。
+- **播放队列**：`playQueue(List<Song>, start)` 保存队列与当前下标；`next` / `previous` 依据随机 / 循环模式推进。`_advance(delta, auto:)` 中区分手动切歌与自动播完：单曲循环时自动播完会重播当前曲，手动下一首则正常切歌。播放模式由 `PlaybackMode { loop, one, shuffle, order }` 表示（由 `shuffle` + `repeatMode` 推导），`cyclePlaybackMode()` 依次循环：列表循环（`repeatMode=all`）→ 单曲循环（`one`）→ 随机播放（`shuffle=true`）→ 顺序播放（`repeatMode=off`，播完最后一首停止），切换后 `notifyListeners` 通知图标更新（v1.2.4 曾带 toast 提示，v1.3.0 按反馈移除了点击后的气泡提示）。
 - **歌单页直接播放**：歌曲列表项 `SongTile` 点击即调用 `playQueue`，修复了早期只能在首页播放、歌单内点不开详情的问题。
 - **音源解析**：`_loadCurrent()` 先调用 `api.resolveTrack(song.id)`：
   1. 调 `songUrl` 获取网易云返回的播放地址；
@@ -193,7 +193,7 @@ v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标�
 - **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；「推荐歌单」「排行榜」标题 `20sp w700` + `230dp` 高横滑 `PlaylistCard`（宽 `146dp`）。
 - **发现（`charts_page.dart`）**：原排行榜页改为「发现」Tab，大标题 + 合并胶囊，加载 `toplist()` 后用 `SliverGrid` 2 / 3 / 4 列（宽 > 900 / > 600 / 其余）展示榜单卡片，卡片比例 `0.74`。
 - **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 副标题「创建 X · 收藏 Y」，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到歌单切换栏。歌单区用 `_isCollected`（`subscribed == true` 或 `ownerId != 当前用户`）分成「创建的歌单」与「收藏的歌单」两组；v1.2.0 起不再把两组合并成长列表上下排布，而是在快捷卡下方放置 `_PlaylistSegmentBar` 分段切换控件（浅灰胶囊 + 选中项白色圆角凸起 + 180ms 过渡，标签带各自数量），点击切换下方 2 / 3 / 4 列网格，不用滚到底部找收藏的歌单；当前组为空时显示浅灰圆角提示卡（如「还没有收藏的歌单」）。
-- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 播放 / 音源 / 关于」四组：账号行（头像 + 昵称 + 退出登录 / 去登录）；播放组（v1.1.9）含「智能过渡」「音乐淡入淡出」「允许与其他应用同时播放」三个开关，以及「WiFi 下默认音质」「使用流量时默认音质」两行（点击弹出底部音质选择面板，见 5.2 节）；音源组为备用解析音源开关 + 地址输入框 + 保存按钮；v1.2.2 起在播放组末尾增加「均衡器」一行（右侧显示 已关闭 / 预设名 / 自定义），点击进入 `equalizer_page.dart`（见 5.2 节）；关于三行（版本 `1.2.2 (23)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 播放 / 音源 / 关于」四组：账号行（头像 + 昵称 + 退出登录 / 去登录）；播放组（v1.1.9）含「智能过渡」「音乐淡入淡出」「允许与其他应用同时播放」三个开关，以及「WiFi 下默认音质」「使用流量时默认音质」两行（点击弹出底部音质选择面板，见 5.2 节）；音源组为备用解析音源开关 + 地址输入框 + 保存按钮；v1.2.2 起在播放组末尾增加「均衡器」一行（右侧显示 已关闭 / 预设名 / 自定义），点击进入 `equalizer_page.dart`（见 5.2 节）；关于三行（版本 `1.3.0 (26)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
 - **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
 - **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部用 `_HeaderBackdrop` 封面主色浅色渐变（v1.1.7 起不再对封面做高斯模糊），上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
 
@@ -281,7 +281,7 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
   3. **间隔** `34dp`。
   4. **播放控制**：高 `64dp`，`Spacer(flex:4)` + 三个 `Expanded(flex:10)` 槽位（中心位于 23.7% / 50% / 76.3%，与 MeiloX 的 0.4:1:1:1:0.4 权重一致）；每个 `64dp` 圆形触区，按压时白色 10% 圆底（40ms 淡入 / 300ms 淡出）；自绘图标 `44dp`（`player_icons.dart`：双竖条暂停总宽约 `30dp`、双三角切歌整体约 `42×22dp`、圆角三角播放）；播放 / 暂停用 `AnimatedSwitcher` 缩放淡入，缓冲时替换为 `26dp` 进度圈。
   5. **间隔** `34dp` + 工具栏内部上留白 `16dp`。
-  6. **工具栏**：左右 `24dp`，三个 `48×48dp` 触区 `spaceEvenly`；歌词（`24dp`）、播放模式（`24dp`）、队列（`22dp`）；**选中页 = `36dp` 实心白圆 + 图标 `BlendMode.clear` 抠空**（`AppleGlyphBadge`，露出后方模糊背景，对应 MeiloX 的 `BlendMode.DstOut`），未选中为白色 55% 图标。v1.2.4 修复播放模式按钮「点按无反应」：旧版只静默翻转 `shuffle` 且图标始终是随机图标、整行 50% 透明，没有任何视觉反馈；现改为 `_PlayModeButton`，图标随 `PlaybackMode` 切换（`repeat_rounded` / `repeat_one_rounded` / `shuffle_rounded` / `playlist_play_rounded`），按压缩放 0.82、180ms 图标缩放淡入切换，切换时 toast「已切换为「xx」」，顺序播放态图标略暗、其余模式高亮。
+  6. **工具栏**：左右 `24dp`，三个 `48×48dp` 触区 `spaceEvenly`；歌词（`24dp`）、播放模式（`24dp`）、队列（`22dp`）；**选中页 = `36dp` 实心白圆 + 图标 `BlendMode.clear` 抠空**（`AppleGlyphBadge`，露出后方模糊背景，对应 MeiloX 的 `BlendMode.DstOut`），未选中为白色 55% 图标。v1.2.4 修复播放模式按钮「点按无反应」：旧版只静默翻转 `shuffle` 且图标始终是随机图标、整行 50% 透明，没有任何视觉反馈；现改为 `_PlayModeButton`，图标随 `PlaybackMode` 切换（`repeat_rounded` / `repeat_one_rounded` / `shuffle_rounded` / `playlist_play_rounded`），按压缩放 0.82、180ms 图标缩放淡入切换，顺序播放态图标略暗、其余模式高亮（v1.2.4 曾弹出「已切换为「xx」」toast，v1.3.0 按反馈去掉）。
   7. 底部安全区 + `16dp`。
 - **沉浸式歌词（v1.0.9 新增）**：仅歌词页生效，状态 `_controlsVisible` 与 MeiloX 的 `stateContainer.controlsVisible` 一致：
   - 播放中控制栏可见时，5 秒无操作自动收起（`_restartAutoHide`，对应 `PlayerLyricsControlsAutoHide`）；暂停时重新显示；
@@ -307,7 +307,15 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 
 ### 6.6 登录弹层
 
-`login_sheet.dart` 是一个圆角底部弹层，只保留网页登录：标题、说明、一个「打开官方登录页」主按钮和「操作步骤」提示卡片。点击按钮后跳转独立的 `WebLoginPage`（内置 WebView），登录成功后自动关闭并返回 `true`，调用方据此弹出「登录成功」提示。
+`login_sheet.dart` 是一个圆角底部弹层（最大宽 520dp）。手机端（Android / iOS）只保留网页登录：标题、说明、一个「打开官方登录页」主按钮和「操作步骤」提示卡片，点击跳转独立的 `WebLoginPage`（内置 WebView），登录成功后自动关闭并返回 `true`。v1.3.0 起桌面端（Windows / Linux / macOS）在弹层中补齐登录能力：Windows 上同时显示「方式一：官方网页登录」（`webLoginSupported` 已包含 Windows，使用 `flutter_inappwebview_windows` 的 WebView2 实现）与「方式二：手机号验证码登录」（手机号 + 验证码输入框、60 秒倒计时重发、`NetEaseClient.sendLoginCaptcha` 调 weapi `/api/sms/captcha/sent`，`loginWithCellphone` 调 weapi `/api/login/cellphone` 并在成功后 `refreshProfile` 校验登录态）；Linux / macOS 无 WebView 后端时只显示手机号验证码登录。
+
+### 6.7 平板横屏与 Windows 宽屏适配（v1.3.0）
+
+- **判定**（`widgets/adaptive.dart`）：`usesTabletWide(context)`——宽度 < 840dp 或宽不大于高（竖屏 / 窄横屏）返回 false，手机竖屏仍用手机样式；Web 恒为 false；桌面（windows / linux / macOS）恒为 true；Android / iOS 参考 MeiloX `DeviceInfo.kt` 的「短边 ≥ 600dp 为平板」判定，横屏且高 ≥ 600dp 时启用平板布局（平板竖屏仍为手机样式）。
+- **根布局**（`root_shell.dart::_buildWide`）：`mGrouped` 分组灰底上 `Row`：左侧 236dp `_Sidebar`（品牌标题、搜索入口、首页 / 发现 / 媒体库 / 设置四项 + 账号卡片），右侧 `Expanded` 内留 4/10/14/12dp 边距的白色圆角 24dp（带阴影）内容卡片，内部 `ClipRRect + Stack` 放 `IndexedStack` 四页与底部居中、宽 760dp 的 `LandscapeMiniPlayerCapsule`（64dp 高液态玻璃胶囊：封面、歌名歌手、上一首 / 播放暂停 / 下一首与 2.5dp 进度条，点击打开全屏播放页）。`MeiloX.bottomInset` 在宽屏同步返回底部留白（安全区 + 16 + 64 + 16），列表滚到底不被胶囊遮住；推送式二级页（歌单 / 歌曲列表 / 搜索 / 设置 / 均衡器等）的底部 `MiniPlayer` 同样限宽 760dp 居中。
+- **播放页左右分栏**（`now_playing_page.dart::_tabletShell`）：左 margin 取宽度的 1/16（32–64dp），左列固定约 43% 宽（320–470dp）：封面（随可用高度自适应）、歌名歌手与星标、进度条（沿用 `_ProgressRail` 与拖动逻辑）、`_PlayModeButton` + 上一首 / 播放暂停 / 下一首，右下留 48dp 与右侧按钮对齐；右侧 `Expanded` 为半透明玻璃卡片（白 6.5% 底、圆角 26、白边 9%），`AnimatedSwitcher` 在歌词（顶部 / 底部渐隐 + `AppleLyricsView`）与播放队列（`_queueContent` 复用）之间切换，右下角两个 48dp `_TabletDockButton`（歌词 / 队列，选中态 `AppleGlyphBadge` 白色圆形抠空）切换；顶部保留拖拽条。
+- **各页宽屏重排**：首页推荐卡放大为 282×344、歌单卡 172×146、榜单 256×230，歌曲流 `LayoutBuilder` 计算列宽与 peek（宽屏 440 上限 / peek 56）；发现与媒体库网格随宽度显示更多列；设置、均衡器内容限宽 760dp 居中；歌曲列表 / 歌单 / 搜索限宽 980dp；宽屏下头部隐藏头像胶囊（账号入口已在左侧栏）。
+- **Windows 桌面端**：`windows/` 为 `flutter create --platforms=windows` 生成的 Win32 runner，`main.cpp` 默认窗口 1280×800（平板横屏 16:10）、`win32_window.cpp` 处理 `WM_GETMINMAXINFO` 限制最小 1024×640，标题「音乐」，`Runner.rc` 产品名 Music，图标由 Android 图标生成 `app_icon.ico`。音频：`just_audio` 在 Windows 无原生实现，`main()` 在 Windows 调用 `JustAudioMediaKit.ensureInitialized(windows: true, linux: false)`（依赖 `just_audio_media_kit` + `media_kit_libs_windows_audio`，libmpv 后端），每个 `AudioPlayer` 对应独立 `MediaKitPlayer`，双播放器交叉淡化与淡入淡出照常工作；`PlayerController.eqSupported` 仅在 Android 为 true，非 Android 平台创建不带 `AudioPipeline` 的普通播放器（Windows 均衡器页显示不可用提示）。`audio_service` / `audio_session` 在 Windows 触发 `MissingPluginException` 时由已有 try/catch 忽略，不影响播放。登录：`webLoginSupported` 增加 Windows（`flutter_inappwebview` 自带 `flutter_inappwebview_windows` WebView2 实现），并按 6.6 节提供手机号验证码备选。Windows 构建通过 `.github/workflows/build-windows.yml` 在 `windows-latest` 上执行 `flutter build windows --release` 并打包 `Release/` 目录为 zip。
 
 ---
 
@@ -387,5 +395,5 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
-- 桌面端（Windows / Linux）目前只有界面骨架：`just_audio` 需要接入 `just_audio_media_kit` 等后端，WebView 网页登录需要平台替代实现；
+- 桌面端（v1.3.0）：Windows 已接入 `just_audio_media_kit`（libmpv）音频后端、WebView2 网页登录与手机号验证码备选登录，窗口与界面按平板横屏比例适配；系统媒体控制（`audio_service`）与系统均衡器（`AndroidEqualizer`）仅 Android 生效；Linux / macOS 仅完成 Dart 层适配，未构建验证；
 - 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），v1.1.3 已把播放页进度刷新拆成局部重建（进度条单独监听位置与拖动）；后续可考虑用 g1455 的 `GlassTabBar` 做出带拖拽 / 放大透镜的底栏。
