@@ -166,6 +166,13 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  /// 是否为「我收藏的歌单」：网易云用 `subscribed` 标记收藏，同时用
+  /// `ownerId`（创建者）兜底（部分接口不返回 subscribed）。
+  bool _isCollected(Playlist p) {
+    if (p.subscribed) return true;
+    return p.ownerId > 0 && p.ownerId != _uid;
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = _api;
@@ -259,6 +266,8 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _loggedInView(NetEaseClient api, Profile profile) {
     final w = MediaQuery.sizeOf(context).width;
     final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
+    final created = _playlists.where((p) => !_isCollected(p)).toList();
+    final collected = _playlists.where(_isCollected).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
@@ -336,7 +345,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     Expanded(
                       child: _QuickTile(
                         label: '我的歌单',
-                        sub: '${_playlists.length} 个歌单',
+                        sub: '创建 ${created.length} · 收藏 ${collected.length}',
                         icon: Icons.queue_music_rounded,
                         gradient: const [Color(0xFFF5F5F7), Color(0xFFEDEDF2)],
                         foreground: mText,
@@ -345,34 +354,6 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ],
                 ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: KeyedSubtree(
-                key: _playlistKey,
-                child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '我的歌单',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          color: mText,
-                        ),
-                      ),
-                    ),
-                    if (_playlists.isNotEmpty)
-                      Text(
-                        '${_playlists.length} 个',
-                        style: const TextStyle(fontSize: 12.5, color: mText2),
-                      ),
-                  ],
-                ),
-              ),
               ),
             ),
             if (_loading && _playlists.isEmpty)
@@ -398,40 +379,103 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                 ),
               )
-            else if (_playlists.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 36),
-                  child: MeiloXEmpty(
-                    icon: Icons.queue_music_rounded,
-                    title: '还没有歌单',
-                    desc: '在网易云音乐里创建歌单后会显示在这里',
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 20,
-                    childAspectRatio: 0.74,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => PlaylistCard(
-                      playlist: _playlists[i],
-                      onTap: () => _openPlaylist(_playlists[i]),
-                    ),
-                    childCount: _playlists.length,
-                  ),
-                ),
-              ),
+            else ...[
+              _sectionHeader('创建的歌单', created.length, key: _playlistKey),
+              if (created.isEmpty)
+                _emptyHint('还没有创建的歌单', '在网易云音乐里新建歌单后会显示在这里')
+              else
+                _playlistGrid(created, cols),
+              _sectionHeader('收藏的歌单', collected.length),
+              if (collected.isEmpty)
+                _emptyHint('还没有收藏的歌单', '在网易云音乐里收藏歌单后会显示在这里')
+              else
+                _playlistGrid(collected, cols),
+            ],
             SliverToBoxAdapter(
               child: SizedBox(height: MeiloX.bottomInset(context)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionHeader(String title, int count, {Key? key}) {
+    return SliverToBoxAdapter(
+      child: KeyedSubtree(
+        key: key,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    color: mText,
+                  ),
+                ),
+              ),
+              if (count > 0)
+                Text(
+                  '$count 个',
+                  style: const TextStyle(fontSize: 12.5, color: mText2),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyHint(String title, String desc) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          decoration: BoxDecoration(
+            color: mFill,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mText),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                desc,
+                style: const TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _playlistGrid(List<Playlist> items, int cols) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 20,
+          childAspectRatio: 0.74,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, i) => PlaylistCard(
+            playlist: items[i],
+            onTap: () => _openPlaylist(items[i]),
+          ),
+          childCount: items.length,
         ),
       ),
     );

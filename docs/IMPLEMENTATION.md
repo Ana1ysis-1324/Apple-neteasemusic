@@ -119,7 +119,7 @@
 
 ## 4. 数据模型与图片处理
 
-- `models.dart` 中用不可变类描述 `Song`、`Playlist`、`Profile`、`LyricData`、`TrackSource` 等，每个类提供 `fromJson` 工厂，字段缺失时给出安全默认值。这样接口字段变化时改动集中在一处。
+- `models.dart` 中用不可变类描述 `Song`、`Playlist`、`Profile`、`LyricData`、`TrackSource` 等，每个类提供 `fromJson` 工厂，字段缺失时给出安全默认值。这样接口字段变化时改动集中在一处。`Playlist` 额外记录 `ownerId`（创建者 userId）、`subscribed`（是否收藏）与 `specialType`（5 = 我喜欢的音乐），供媒体库把歌单分成「创建的歌单」与「收藏的歌单」。
 - 图片地址统一经过 `fixPic`（补全 `http://` → `https://`、补尺寸参数）与 `sizedPic(url, size)`（追加 `?param=WxH`，减少流量）。
 - **`NetImage`**（`lib/widgets/common.dart`）：Flutter 原生 `Image.network` 不会带浏览器 UA，网易 CDN 会拒绝；同时 CDN 节点偶发限流。因此 `NetImage` 内置一条降级链：
   1. 原图地址（`flutter` 侧通过自定义 `http` 请求头带浏览器 UA 加载）；
@@ -156,9 +156,17 @@
 - **Android 配置**：`MainActivity` 改为继承 `AudioServiceFragmentActivity`（保留 FlutterFragmentActivity 能力供 inappwebview 使用，同时让服务与页面共享同一个 FlutterEngine）；`AndroidManifest.xml` 增加 `WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限，注册 `com.ryanheise.audioservice.AudioService`（`foregroundServiceType="mediaPlayback"`，带 `MediaBrowserService` intent-filter）与 `MediaButtonReceiver`（`MEDIA_BUTTON`）；通知小图标使用自绘向量 `res/drawable/ic_stat_music.xml`（白色音符）。`AudioServiceConfig`：通道 id `com.applemusic.apple_music_netease.playback`、名称「音乐播放」、`androidStopForegroundOnPause: false`（Android 12+ 后台暂停后从锁屏/控制中心恢复播放不会触发前台服务重启限制）、快进/快退 15 秒。
 - **初始化**：`main()` 里创建 `PlayerController` 后 `await AudioService.init(builder: () => PlayerMediaHandler(player), config: ...)`，失败只打日志，不影响应用内播放。
 
+### 5.2 播放设置（v1.1.9：智能过渡 / 淡入淡出 / 同时播放 / 默认音质）
+
+对应网易云音乐「设置 → 播放设置」，设置项持久化在 `NetEaseClient`（`smart_transition`、`fade_in_out`、`mix_other_apps`、`quality_wifi`、`quality_cellular`）：
+
+- **智能过渡（默认关）与音乐淡入淡出（默认开）**：`PlayerController` 新增 20ms 定时步进的音量渐变 `_fadeTo`（基于 `just_audio` 的 `setVolume`）。淡入淡出覆盖加载新歌 / 恢复播放（0 → 1，约 300~380ms）与暂停（1 → 0，160ms 后暂停并把音量复原，以免影响下次播放）；智能过渡开启时，`_onPosition` 在歌曲剩余 3 秒以内且存在下一首（单曲循环除外）时按剩余时间把音量渐出到 0，下一首以 900ms 渐入，形成单播放器下的平滑衔接（不做双轨重叠）；手动拖动进度离开结尾区间会取消渐出并恢复音量。
+- **允许与其他应用同时播放（默认关）**：`AudioPlayer(handleInterruptions: false)` 关闭 just_audio 自带的「被打断就暂停」，由 `PlayerController` 订阅 `audio_session` 的 `interruptionEventStream` / `becomingNoisyEventStream` 自行处理：关闭时被电话 / 其他媒体打断自动暂停并在打断结束后续播、被压低音量（duck）时降低音量再恢复、耳机拔出始终暂停；开启时忽略打断事件不暂停，并把音频焦点申请类型由 `AndroidAudioFocusGainType.gain` 改为 `gainTransientMayDuck`（不抢独占，其他应用可同时发声），切换设置时若正在播放会立刻按新类型重新申请焦点。`audio_session` 由传递依赖提升为直接依赖（^0.2.4）。
+- **WiFi / 流量默认音质（默认 `exhigh` / `standard`）**：`MainActivity` 新增 `com.applemusic.apple_music_netease/network` 方法通道，用 `ConnectivityManager` + `NetworkCapabilities` 返回当前网络类型（wifi / cellular / other）；`NetEaseClient.resolveTrack` 按网络类型选择 `wifiQuality` / `cellularQuality`（未登录固定 `standard`），从选定档位（`standard / higher / exhigh / lossless / hires`）开始逐档向下尝试 `songUrl`，某档无版权或权益不足时自动降级，仍失败才走备用解析；修改设置会清空播放地址缓存，下一首生效。设置页「播放」分组包含三个开关与两行音质选择（底部弹层展示 标准 / 较高 / 高品质 / 无损 / Hi-Res 及说明与选中勾）。
+
 ## 6. 界面：MeiloX 浅色主界面 + 顶部/底部液态玻璃（v1.1.0 起）
 
-v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）；v1.1.6 接入 `audio_service` 系统媒体控制（见第 5 节）；v1.1.7 优化二级页全面屏侧滑 / 预测返回动画（见 6.3 节第 14 条）；v1.1.8 用自定义轻量页面转场替换框架默认转场，并在全部路由转场期间停用玻璃捕获（见 6.3 节第 15 条）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
+v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）；v1.1.6 接入 `audio_service` 系统媒体控制（见第 5 节）；v1.1.7 优化二级页全面屏侧滑 / 预测返回动画（见 6.3 节第 14 条）；v1.1.8 增加全局路由转场跟踪并在全部转场期间停用玻璃捕获（见 6.3 节第 15 条）；v1.1.9 按反馈恢复 1.1.7 的预测返回样式，改用转场快照加速并保留玻璃降级（见 6.3 节第 16 条）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
 
 - `buildLightTheme()`：主界面用。白底 `#FFFFFF`、分组底 `#F2F2F7`、文字 `#000000` / 次级 `#8E8E93` / 三级 `#C7C7CC`、分隔线 `#E5E5EA`、强调红 `#FF453A`、蓝 `#007AFF`；AppBar 白底黑字、无水波纹、红色开关与文本选区、白底圆角 22 弹窗、浅灰悬浮圆角 Toast。
 - `buildAppTheme()`：播放页 / 网页登录页用。纯黑背景、`#FA2D48` 强调红、毛玻璃配色（沿用 v1.0.x）。
@@ -173,10 +181,10 @@ v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标�
 - **顶栏合并胶囊（`MeiloXProfilePill`）**：白底高 `42dp` 圆角 `21dp`、细边框 + 轻投影；左侧 `queue_music_rounded` 25dp（音源），右侧 32dp 圆形头像（`NetImage`，无头像时灰底人形图标），点击分别提示当前音源 / 进入设置。
 - **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；「推荐歌单」「排行榜」标题 `20sp w700` + `230dp` 高横滑 `PlaylistCard`（宽 `146dp`）。
 - **发现（`charts_page.dart`）**：原排行榜页改为「发现」Tab，大标题 + 合并胶囊，加载 `toplist()` 后用 `SliverGrid` 2 / 3 / 4 列（宽 > 900 / > 600 / 其余）展示榜单卡片，卡片比例 `0.74`。
-- **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 歌单数量，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到「我的歌单」网格。
-- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 音源 / 关于」三组：账号行（头像 + 昵称 + 退出登录 / 去登录）、备用解析音源开关 + 地址输入框 + 保存按钮、关于三行（版本 `1.1.8 (19)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 副标题「创建 X · 收藏 Y」，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到歌单分块。歌单区（v1.1.9 起）用 `_isCollected`（`subscribed == true` 或 `ownerId != 当前用户`）拆成 **「创建的歌单」** 与 **「收藏的歌单」** 两个独立分块：每块有 `20sp w700` 标题 + 数量、2 / 3 / 4 列网格；某块为空时显示浅灰圆角提示卡（如「还没有收藏的歌单」），不再混在同一个列表里。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 播放 / 音源 / 关于」四组：账号行（头像 + 昵称 + 退出登录 / 去登录）；播放组（v1.1.9）含「智能过渡」「音乐淡入淡出」「允许与其他应用同时播放」三个开关，以及「WiFi 下默认音质」「使用流量时默认音质」两行（点击弹出底部音质选择面板，见 5.2 节）；音源组为备用解析音源开关 + 地址输入框 + 保存按钮；关于三行（版本 `1.1.9 (20)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
 - **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
-- **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部 `Positioned.fill` 模糊封面（`ImageFilter.blur(55)` + 放大 1.25）+ 白色渐变遮罩，上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
+- **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部用 `_HeaderBackdrop` 封面主色浅色渐变（v1.1.7 起不再对封面做高斯模糊），上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
 
 ### 6.2 液态玻璃（`widgets/glass.dart`，基于 g1455）
 
@@ -220,7 +228,7 @@ LiquidGlass(
   - **底部内容透出**：各 Tab 页 `Scaffold` 背景透明，内容区延伸到底部三块玻璃后方；搜索页 `extendBody: true`；同时 `_AppBackdrop` 的彩色光斑保证玻璃在空白区域也有可透出的色彩。
 - **性能**：g1455 只在玻璃下方内容发生变化时才重新捕获（静止画面保持上一帧 proxy）；Android Impeller Vulkan / GLES 与 Skia（API 29 以下 / Vivante）都支持，自带 `glass_blur.frag` 做精确高斯；`GlassHost.precache(group: false, ripple: false)` 在启动时只加载需要的两个着色器（`glass_surface.frag` 与 `glass_blur.frag`）。
 
-### 6.3 流畅度优化（v1.1.1 起，v1.1.3 加强底栏切换，v1.1.4/1.1.5 加强播放页，v1.1.7/1.1.8 加强侧滑返回与路由转场）
+### 6.3 流畅度优化（v1.1.1 起，v1.1.3 加强底栏切换，v1.1.4/1.1.5 加强播放页，v1.1.7/1.1.8/1.1.9 加强侧滑返回与路由转场）
 
 针对「播放时主界面 / 列表发卡」这一主要瓶颈逐项处理：
 
@@ -244,6 +252,9 @@ LiquidGlass(
 15. **（v1.1.8）路由转场只做平移 + 全部转场期间停用玻璃捕获**：v1.1.7 去掉歌单头部模糊与手势期间的玻璃后仍然不够流畅，瓶颈在转场本身：Flutter 默认的 `PredictiveBackPageTransitionsBuilder` 在跟手拖动和提交阶段把整页包进 `Transform.scale` + `Opacity` + `ClipRRect(圆角 32)`，全屏透明度层与圆角裁剪在 Impeller 下每帧都要走离屏渲染 / clip pass，文字图片密集的页面必掉帧；Android 14 以下回退的 `FadeForwardsPageTransitionsBuilder` 同样是整页淡入淡出；而且 v1.1.7 只在「手势进行中」降级玻璃，手指松开后的提交收尾动画以及普通 push / pop（按钮返回、打开设置 / 搜索等）期间玻璃仍在每帧捕获背景。对应改法：
    - 新增 `widgets/page_transitions.dart`：`SmoothPageTransitionsBuilder` 注册为 `PageTransitionsTheme` 的转场构建器（所有平台）。它自带轻量预测返回检测（作为 `WidgetsBindingObserver` 实现 `handleStartBackGesture` / `handleUpdateBackGestureProgress` / `handleCommitBackGesture` / `handleCancelBackGesture`，把进度交给 `PageRoute.handleStartBackGesture` 等路由原有方法，跟手拖动、取消回弹、松手提交的交互与系统一致），绘制上只做 `Transform.translate`：整页随手指或动画水平右滑（iOS 风格），不做整页缩放、圆角裁剪和透明度；松手提交时记住当前已滑出的比例，收尾动画从该比例平滑补到 1（`Curves.easeOutCubic`），不会跳回起点；转场时长 280ms。
    - 新增 `RouteActivityObserver`（`NavigatorObserver`）维护全局 `kActiveRouteTransitions`：跟踪 Navigator 内每条 `TransitionRoute` 的动画状态，处于 `forward` / `reverse`（普通 push、pop、手势拖动、取消、提交收尾）时计数加一，动画落定归零；`main.dart` 将其注册到 `MaterialApp.navigatorObservers`。`GlassGestureWatcher` 改为同时监听「返回手势进行中」与该计数，`LiquidGlass`、`MeiloXTopGlass`、`GlassBarBackground` 在任意路由转场期间都切换到 `GlassFallback`（不注册 g1455 捕获、不跑着色器），转场结束立刻恢复真实液态玻璃。`openNowPlaying` 的自定义 `PageRouteBuilder`（播放页上下滑）也因该计数同样在转场期间停用玻璃捕获。
+16. **（v1.1.9）恢复 1.1.7 的预测返回样式 + 转场快照加速**：v1.1.8 把转场整体改成整页水平位移后虽然流畅度提升了，却改变了用户习惯的 1.1.7 预测返回观感（页面缩放 + 圆角 + 淡出并露出下层页面）。v1.1.9 按反馈恢复 v1.1.7 的框架默认 `PredictiveBackPageTransitionsBuilder` 样式（普通 push / pop 仍走 `FadeForwardsPageTransitionsBuilder`），并在此基础上做不改变外观的优化：
+   - 新增 `SnapshotPredictiveBackTransitionsBuilder`（`widgets/page_transitions.dart`）取代 v1.1.8 的 `SmoothPageTransitionsBuilder`，注册到 `PageTransitionsTheme`（Android / Fuchsia / Linux / Windows）。它把路由页面包进 `SnapshotWidget` 后再交给默认 `PredictiveBackPageTransitionsBuilder`：当 `Navigator.userGestureInProgressNotifier` 为 true（预测返回拖动、取消回弹、松手提交）或路由处于 `reverse`（按钮 / 系统返回的 pop）时开启 `allowSnapshotting`，整页内容用 `toImageSync` 截成一张位图，外层的 `Transform.scale` / `Transform.translate` / `ClipRRect` / `Opacity` 逐帧作用在快照图上，不再按新的缩放矩阵和圆角裁剪反复栅格化整页图片与文字（Flutter 自带的 Zoom 转场同样用快照做缩放加速）；正向 push 不开启快照，避免打开页面时加载中的内容被冻结；含平台视图的页面（网页登录页）通过 `SnapshotMode.permissive` 自动退回实时绘制。
+   - 保留 v1.1.8 的 `RouteActivityObserver`：转场期间玻璃依旧统一降级为 `GlassFallback`（快照里截到的也是降级后的玻璃），转场结束再恢复真实液态玻璃；手势结束 / 弹出完成后关闭并清空快照，下次转场重新截取最新画面。
 
 ### 6.4 全屏播放页（`now_playing_page.dart`）
 
@@ -342,7 +353,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 | 主路由 Toast 被底栏与迷你播放器挡住 | SnackBar 默认贴近底部 | `showToast` 在主路由时把底部 margin 抬高到 `安全区 + 8 + 60 + 8 + 50 + 12` |
 | Linux 桌面版无法构建 | `flutter_inappwebview` 依赖 WPE WebKit 开发库，apt 源缺失 | 改用 Flutter widget / golden 测试做界面验证；后续桌面端可替换 WebView 实现 |
 | v1.1.0 底部玻璃看起来像纯白胶囊、透不出背景 | 页面 `Scaffold` 白底覆盖全屏，玻璃染色过白（0.56）且高光过强 | v1.1.1 各 Tab 页背景改透明、根 Shell 加淡环境渐变，玻璃染色降至 0.30 / 迷你 0.44、模糊 22 + 饱和 1.65，内容滚动时从玻璃后透出；顶部标题栏改 `MeiloXTopGlass` 随滚动连续渐入 |
-| v1.1.1 仍然没有「透明液态玻璃」感 | `BackdropFilter` 只能模糊 + 染色，没有折射位移与边缘高光；页面底部多为白色留白，玻璃透出的还是白色 | v1.1.2 改用 g1455（`GlassHost` 共享捕获 + `GlassSurface` 片元着色器折射 / 模糊 / 染色 / rim 高光），染色压低到 0.16（迷你 0.30），背景加柔和彩色光斑；容器改用 `SizedBox` 撑尺寸（`GlassSurface` 是 `RenderProxyBox`，尺寸跟随 child）；v1.1.3 又将玻璃背景与交互内容分层重绘、隐藏页面玻璃剔除捕获（见 6.3 节）；v1.1.4 修复播放页返回主界面卡顿：全屏 sigma=72 模糊背景改为 64px 小图高质量放大，播放页各区块独立重绘边界（见 6.3 节第 12 条）；v1.1.5 反馈小图放大仍然糊，改为封面主色深色渐变、不再铺全屏封面（见 6.3 节第 13 条）；v1.1.7 侧滑返回卡顿：歌单头部 sigma=55 模糊改为封面主色浅色渐变，手势期间玻璃降级为静态底色（见 6.3 节第 14 条）；v1.1.8 反馈仍不够流畅：换掉框架默认整页缩放 / 淡化 / 圆角裁剪转场，改为只做水平位移的自定义转场，并在全部路由转场期间停用玻璃捕获（见 6.3 节第 15 条） |
+| v1.1.1 仍然没有「透明液态玻璃」感 | `BackdropFilter` 只能模糊 + 染色，没有折射位移与边缘高光；页面底部多为白色留白，玻璃透出的还是白色 | v1.1.2 改用 g1455（`GlassHost` 共享捕获 + `GlassSurface` 片元着色器折射 / 模糊 / 染色 / rim 高光），染色压低到 0.16（迷你 0.30），背景加柔和彩色光斑；容器改用 `SizedBox` 撑尺寸（`GlassSurface` 是 `RenderProxyBox`，尺寸跟随 child）；v1.1.3 又将玻璃背景与交互内容分层重绘、隐藏页面玻璃剔除捕获（见 6.3 节）；v1.1.4 修复播放页返回主界面卡顿：全屏 sigma=72 模糊背景改为 64px 小图高质量放大，播放页各区块独立重绘边界（见 6.3 节第 12 条）；v1.1.5 反馈小图放大仍然糊，改为封面主色深色渐变、不再铺全屏封面（见 6.3 节第 13 条）；v1.1.7 侧滑返回卡顿：歌单头部 sigma=55 模糊改为封面主色浅色渐变，手势期间玻璃降级为静态底色（见 6.3 节第 14 条）；v1.1.8 反馈仍不够流畅：换掉框架默认整页缩放 / 淡化 / 圆角裁剪转场，改为只做水平位移的自定义转场，并在全部路由转场期间停用玻璃捕获（见 6.3 节第 15 条）；v1.1.9 反馈不喜欢水平位移、要求回到 1.1.7 样式：恢复默认预测返回样式，改用转场快照加速并保留玻璃降级（见 6.3 节第 16 条） |
 | 嵌套玻璃（选中透镜）在 g1455 下显示空洞 | g1455 会把玻璃区域从 backdrop 捕获中挖掉，玻璃上再放一块玻璃会看不到下层玻璃 | 选中透镜改为普通 `DecoratedBox` 白色渐变 + 高光边，不占用 g1455 玻璃槽位 |
 | 离屏 `flutter test` 里 `RenderRepaintBoundary.toImage` 在 g1455 捕获后挂起 | g1455 的 host 在帧后调用 `Picture.toImageSync` 捕获背景，测试环境的 `toImage` 与之冲突 | 该问题只影响 widget 测试截图，真机 / 正式包不受影响；静态检查与 `flutter build apk --release` 通过 |
 | 播放时主界面列表发卡（每 200ms 重建） | `PlayerController._onPosition` 每 200ms `notifyListeners()`，迷你播放器 / 歌曲列表等用 `ListenableBuilder(listenable: player)` 全部跟着重建，玻璃滤镜也被重建 | 新增 `positionListenable` 高频通道，只在歌词行切换时全量通知；播放页单独合并监听两个通知源；`LiquidGlass` 缓存 `ImageFilter` |
@@ -356,7 +367,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.8` / `versionCode 19`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.1.9` / `versionCode 20`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---

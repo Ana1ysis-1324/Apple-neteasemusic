@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +17,27 @@ const kUserAgent =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 const kDefaultResolver = 'https://api.injahow.cn/meting/?server=netease&type=url&id={id}';
+
+/// 音质档位（从低到高），与网易云 `level` 参数一致。
+const List<String> kQualityLevels = <String>['standard', 'higher', 'exhigh', 'lossless', 'hires'];
+
+/// 设置页展示用的音质名称。
+const Map<String, String> kQualityLabels = <String, String>{
+  'standard': '标准',
+  'higher': '较高',
+  'exhigh': '高品质',
+  'lossless': '无损',
+  'hires': 'Hi-Res',
+};
+
+/// 设置页展示用的音质说明。
+const Map<String, String> kQualityDescriptions = <String, String>{
+  'standard': '128 kbps · 省流量',
+  'higher': '192 kbps · 均衡',
+  'exhigh': '320 kbps · 高品音质',
+  'lossless': 'FLAC 无损',
+  'hires': '48 kHz / 24 bit 高解析',
+};
 
 final RegExp _keepCookie = RegExp(
   r'^(MUSIC_U|__csrf|MUSIC_A|NMTID|__remember_me|_ntes_nuid|_ntes_nnid|WNMCID|JSESSIONID-WYYY|MUSIC_SNS|P_INFO)$',
@@ -33,10 +55,28 @@ class NetEaseClient extends ChangeNotifier {
   bool _fallback = true;
   String _resolverUrl = kDefaultResolver;
 
+  // 播放设置（对应网易云音乐的「播放设置」）
+  bool _smartTransition = false;
+  bool _fadeEnabled = true;
+  bool _mixWithOtherApps = false;
+  String _wifiQuality = 'exhigh';
+  String _cellularQuality = 'standard';
+
+  // 当前网络类型缓存（用于选择 WiFi / 流量默认音质）
+  static const MethodChannel _networkChannel = MethodChannel('com.applemusic.apple_music_netease/network');
+  bool _onWifi = true;
+  DateTime? _networkCheckedAt;
+
   Profile? get profile => _profile;
   bool get fallbackEnabled => _fallback;
   String get resolverUrl => _resolverUrl;
   bool get isLoggedIn => (_cookie['MUSIC_U']?.length ?? 0) > 20;
+
+  bool get smartTransition => _smartTransition;
+  bool get fadeEnabled => _fadeEnabled;
+  bool get mixWithOtherApps => _mixWithOtherApps;
+  String get wifiQuality => _wifiQuality;
+  String get cellularQuality => _cellularQuality;
 
   /* ============================ 持久化 ============================ */
 
@@ -56,6 +96,13 @@ class NetEaseClient extends ChangeNotifier {
       _fallback = _prefs.getBool('fallback_enabled') ?? true;
       final r = _prefs.getString('resolver_url');
       if (r != null) _resolverUrl = r;
+      _smartTransition = _prefs.getBool('smart_transition') ?? false;
+      _fadeEnabled = _prefs.getBool('fade_in_out') ?? true;
+      _mixWithOtherApps = _prefs.getBool('mix_other_apps') ?? false;
+      final wq = _prefs.getString('quality_wifi');
+      if (wq != null && kQualityLevels.contains(wq)) _wifiQuality = wq;
+      final cq = _prefs.getString('quality_cellular');
+      if (cq != null && kQualityLevels.contains(cq)) _cellularQuality = cq;
     } catch (_) {}
   }
 
@@ -796,20 +843,48 @@ class NetEaseClient extends ChangeNotifier {
     return null;
   }
 
-  /// 解析一首歌的可播放地址：官方接口优先，失败后用备用解析器
+  Future<bool> _isWifiNetwork() async {
+    final now = DateTime.now();
+    final checked = _networkCheckedAt;
+    if (checked != null && now.difference(checked) < const Duration(seconds: 6)) return _onWifi;
+    try {
+      final type = await _networkChannel.invokeMethod<String>('getNetworkType');
+      _onWifi = type != 'cellular';
+    } catch (_) {
+      _onWifi = true;
+    }
+    _networkCheckedAt = now;
+    return _onWifi;
+  }
+
+  /// 按「WiFi / 流量」各自设置的默认音质，决定本次请求的 level。
+  Future<String> _preferredLevel() async {
+    if (!isLoggedIn) return 'standard';
+    return (await _isWifiNetwork()) ? _wifiQuality : _cellularQuality;
+  }
+
+  /// 解析一首歌的可播放地址：官方接口优先，失败后逐档降级，最后用备用解析器
   Future<TrackSource?> resolveTrack(int id) async {
     final now = DateTime.now();
     final cached = _urlCache[id];
     if (cached != null && cached.expires.isAfter(now)) return cached.source;
 
     TrackSource? res;
-    final level = isLoggedIn ? 'exhigh' : 'standard';
-    try {
-      final r = await songUrl(id, level: level);
-      if (r.url != null) {
-        res = TrackSource(url: r.url!, source: 'netease', trial: r.trial, level: r.level.isEmpty ? level : r.level);
-      }
-    } catch (_) {}
+    final preferred = await _preferredLevel();
+    final start = kQualityLevels.indexOf(preferred);
+    // 从用户选择的音质开始，逐档向下尝试（会员过期 / 歌曲没有该音质时自动降级）。
+    final candidates = start >= 0
+        ? kQualityLevels.sublist(0, start + 1).reversed.toList()
+        : <String>['standard'];
+    for (final level in candidates) {
+      try {
+        final r = await songUrl(id, level: level);
+        if (r.url != null) {
+          res = TrackSource(url: r.url!, source: 'netease', trial: r.trial, level: r.level.isEmpty ? level : r.level);
+          break;
+        }
+      } catch (_) {}
+    }
 
     if (res == null && _fallback && _resolverUrl.trim().isNotEmpty) {
       try {
@@ -826,10 +901,40 @@ class NetEaseClient extends ChangeNotifier {
 
   /* ============================ 设置 ============================ */
 
-  Future<void> updateSettings({bool? fallback, String? resolverUrl}) async {
+  Future<void> updateSettings({
+    bool? fallback,
+    String? resolverUrl,
+    bool? smartTransition,
+    bool? fadeEnabled,
+    bool? mixWithOtherApps,
+    String? wifiQuality,
+    String? cellularQuality,
+  }) async {
     if (fallback != null) {
       _fallback = fallback;
       await _prefs.setBool('fallback_enabled', fallback);
+    }
+    if (smartTransition != null) {
+      _smartTransition = smartTransition;
+      await _prefs.setBool('smart_transition', smartTransition);
+    }
+    if (fadeEnabled != null) {
+      _fadeEnabled = fadeEnabled;
+      await _prefs.setBool('fade_in_out', fadeEnabled);
+    }
+    if (mixWithOtherApps != null) {
+      _mixWithOtherApps = mixWithOtherApps;
+      await _prefs.setBool('mix_other_apps', mixWithOtherApps);
+    }
+    if (wifiQuality != null) {
+      if (!kQualityLevels.contains(wifiQuality)) throw const ApiException('不支持的音质选项');
+      _wifiQuality = wifiQuality;
+      await _prefs.setString('quality_wifi', wifiQuality);
+    }
+    if (cellularQuality != null) {
+      if (!kQualityLevels.contains(cellularQuality)) throw const ApiException('不支持的音质选项');
+      _cellularQuality = cellularQuality;
+      await _prefs.setString('quality_cellular', cellularQuality);
     }
     if (resolverUrl != null) {
       final v = resolverUrl.trim();

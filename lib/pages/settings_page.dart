@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -62,6 +63,50 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) showToast(context, e is ApiException ? e.message : '保存失败');
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _setSetting({
+    bool? smartTransition,
+    bool? fadeEnabled,
+    bool? mixWithOtherApps,
+    String? wifiQuality,
+    String? cellularQuality,
+  }) async {
+    final api = AppScope.of(context).api;
+    try {
+      await api.updateSettings(
+        smartTransition: smartTransition,
+        fadeEnabled: fadeEnabled,
+        mixWithOtherApps: mixWithOtherApps,
+        wifiQuality: wifiQuality,
+        cellularQuality: cellularQuality,
+      );
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showToast(context, e is ApiException ? e.message : '设置失败');
+    }
+  }
+
+  Future<void> _pickQuality({required bool wifi}) async {
+    final api = AppScope.of(context).api;
+    final current = wifi ? api.wifiQuality : api.cellularQuality;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _QualitySheet(
+        title: wifi ? 'WiFi 下默认音质' : '使用流量时默认音质',
+        current: current,
+      ),
+    );
+    if (picked == null || picked == current) return;
+    await _setSetting(
+      wifiQuality: wifi ? picked : null,
+      cellularQuality: wifi ? null : picked,
+    );
+    if (mounted) {
+      showToast(context, '已切换为「${kQualityLabels[picked] ?? picked}」');
     }
   }
 
@@ -163,6 +208,56 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ),
                               ),
                             ),
+                    ),
+                    _sectionLabel('播放'),
+                    _card(
+                      child: Column(
+                        children: [
+                          _SettingSwitch(
+                            title: '智能过渡',
+                            desc: '切歌时提前渐出、下一首渐入，过渡更连贯',
+                            value: api.smartTransition,
+                            onChanged: (v) async {
+                              await _setSetting(smartTransition: v);
+                              if (mounted) showToast(context, v ? '已开启智能过渡' : '已关闭智能过渡');
+                            },
+                          ),
+                          const _InsetDivider(),
+                          _SettingSwitch(
+                            title: '音乐淡入淡出',
+                            desc: '播放、暂停时音量平滑渐变，不突兀',
+                            value: api.fadeEnabled,
+                            onChanged: (v) async {
+                              await _setSetting(fadeEnabled: v);
+                              if (mounted) showToast(context, v ? '已开启音乐淡入淡出' : '已关闭音乐淡入淡出');
+                            },
+                          ),
+                          const _InsetDivider(),
+                          _SettingSwitch(
+                            title: '允许与其他应用同时播放',
+                            desc: '开启后，其他应用发声时本应用不会自动暂停',
+                            value: api.mixWithOtherApps,
+                            onChanged: (v) async {
+                              await _setSetting(mixWithOtherApps: v);
+                              if (mounted) {
+                                showToast(context, v ? '已允许与其他应用同时播放' : '已关闭，其他应用发声时会自动暂停');
+                              }
+                            },
+                          ),
+                          const _InsetDivider(),
+                          _SettingValueRow(
+                            title: 'WiFi 下默认音质',
+                            value: kQualityLabels[api.wifiQuality] ?? api.wifiQuality,
+                            onTap: () => _pickQuality(wifi: true),
+                          ),
+                          const _InsetDivider(),
+                          _SettingValueRow(
+                            title: '使用流量时默认音质',
+                            value: kQualityLabels[api.cellularQuality] ?? api.cellularQuality,
+                            onTap: () => _pickQuality(wifi: false),
+                          ),
+                        ],
+                      ),
                     ),
                     _sectionLabel('音源'),
                     _card(
@@ -268,7 +363,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _card(
                       child: Column(
                         children: [
-                          const _AboutRow('版本', '1.1.8 (19)'),
+                          const _AboutRow('版本', '1.1.9 (20)'),
                           const _InsetDivider(),
                           const _AboutRow('界面风格', 'MeiloX'),
                           const _InsetDivider(),
@@ -398,6 +493,153 @@ class _AboutRow extends StatelessWidget {
           ),
           Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
         ],
+      ),
+    );
+  }
+}
+
+
+class _SettingSwitch extends StatelessWidget {
+  const _SettingSwitch({
+    required this.title,
+    required this.desc,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String desc;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  desc,
+                  style: const TextStyle(fontSize: 12.5, color: mText2, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingValueRow extends StatelessWidget {
+  const _SettingValueRow({required this.title, required this.value, required this.onTap});
+
+  final String title;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText)),
+            ),
+            Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded, size: 20, color: mText3),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 音质选择底部面板：标准 / 较高 / 高品质 / 无损 / Hi-Res。
+class _QualitySheet extends StatelessWidget {
+  const _QualitySheet({required this.title, required this.current});
+
+  final String title;
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: mCard,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.only(top: 8, bottom: 10),
+        child: SingleChildScrollView(
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: mText3,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: mText),
+              ),
+            ),
+            for (final level in kQualityLevels)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(level),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              kQualityLabels[level] ?? level,
+                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              kQualityDescriptions[level] ?? '',
+                              style: const TextStyle(fontSize: 12, color: mText2),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (level == current)
+                        const Icon(Icons.check_rounded, size: 22, color: mAccent),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        ),
       ),
     );
   }

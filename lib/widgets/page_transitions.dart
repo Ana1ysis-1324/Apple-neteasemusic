@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// 全局「路由转场进行中」计数：任何路由的进入 / 退出 / 预测返回手势只要
 /// 动画还没落定，计数就大于 0。玻璃材质在计数大于 0 时降级为静态底色，
@@ -20,11 +19,6 @@ class RouteActivityObserver extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _attach(route);
-  }
-
-  @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    // 路由在 reverse 动画结束（dismissed）时由状态监听自动移出，这里不重复处理。
   }
 
   @override
@@ -69,21 +63,24 @@ class RouteActivityObserver extends NavigatorObserver {
   }
 }
 
-/// 轻量页面转场：只做水平位移（`Transform.translate`），不做整页缩放、
-/// 圆角裁剪或透明度淡入淡出。
+/// 1.1.7 同款 Android 预测返回 / 淡入前进转场 + 转场期间快照加速。
 ///
-/// Flutter 默认的 `PredictiveBackPageTransitionsBuilder` 会把整页包进
-/// `Transform.scale` + `Opacity` + `ClipRRect(圆角)`：全屏 `Opacity` 与圆角
-/// 裁剪在 Impeller 下每帧都要走离屏图层 / clip pass，首页、歌单页这种
-/// 图片 + 文字密集的页面在侧滑返回时会明显掉帧。这里改成与 iOS 类似的
-/// 整页右滑：只改变图层的平移矩阵，交给合成器处理，是 GPU 成本最低的
-/// 转场方式；同时仍完整接管 Android 14+ 的预测返回手势（跟手拖动、松手
-/// 取消 / 提交），交互手感不变。
-class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
-  const SmoothPageTransitionsBuilder();
+/// 外观完全沿用 Flutter 默认的 [PredictiveBackPageTransitionsBuilder]：
+/// 手势侧滑时页面按 Android 共享元素规范缩放、位移、加圆角并淡出，露出下层
+/// 页面；普通打开 / 返回则使用 `FadeForwardsPageTransitionsBuilder`。这里不改
+/// 任何动画参数，只在「页面正在被缩放 / 裁剪 / 淡出」的这段时间里，用
+/// [SnapshotWidget] 把整页内容一次性截成位图再参与变换。
+///
+/// 为什么能变流畅：歌单页是整屏图片 + 文字的复杂页面，默认转场每帧都要按新的
+/// 缩放矩阵和圆角裁剪重新栅格化整页内容；用快照后每帧只是对同一张位图做缩放、
+/// 裁剪和透明度合成，页面内容不再重复栅格化（Flutter 自己的 Zoom 转场也是
+/// 这样优化的）。打开页面（forward）时不启用快照，避免加载中的页面内容被冻结。
+class SnapshotPredictiveBackTransitionsBuilder extends PageTransitionsBuilder {
+  const SnapshotPredictiveBackTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 280);
+  Duration get transitionDuration =>
+      const PredictiveBackPageTransitionsBuilder().transitionDuration;
 
   @override
   Widget buildTransitions<T>(
@@ -93,16 +90,25 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return _SmoothPageTransition(
+    // 快照必须放在转场的 Transform / ClipRRect / Opacity 之下：它替换的是
+    // 「被变换的页面内容」，变换本身仍由框架默认转场逐帧施加在快照图上。
+    final Widget snapshotted = _TransitionSnapshot(
       route: route,
       animation: animation,
       child: child,
     );
+    return const PredictiveBackPageTransitionsBuilder().buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      snapshotted,
+    );
   }
 }
 
-class _SmoothPageTransition extends StatefulWidget {
-  const _SmoothPageTransition({
+class _TransitionSnapshot extends StatefulWidget {
+  const _TransitionSnapshot({
     required this.route,
     required this.animation,
     required this.child,
@@ -113,90 +119,75 @@ class _SmoothPageTransition extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_SmoothPageTransition> createState() => _SmoothPageTransitionState();
+  State<_TransitionSnapshot> createState() => _TransitionSnapshotState();
 }
 
-class _SmoothPageTransitionState extends State<_SmoothPageTransition>
-    with WidgetsBindingObserver {
-  /// 是否正在跟手拖动返回手势（由系统预测返回事件驱动）。
-  bool _dragging = false;
-
-  /// 是否处于「松手提交」后的收尾动画：需要从松手时的位置连续滑出，
-  /// 而不是跳回起点重新开始。
-  bool _committing = false;
-
-  /// 松手提交瞬间页面已经滑出的比例（0~1）。
-  double _commitFrom = 0;
+class _TransitionSnapshotState extends State<_TransitionSnapshot> {
+  final SnapshotController _controller = SnapshotController();
+  NavigatorState? _navigator;
+  bool _active = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    widget.animation.addStatusListener(_onStatusChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final NavigatorState? navigator = Navigator.maybeOf(context);
+    if (!identical(navigator, _navigator)) {
+      _navigator?.userGestureInProgressNotifier.removeListener(_refresh);
+      _navigator = navigator;
+      _navigator?.userGestureInProgressNotifier.addListener(_refresh);
+      _refresh();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _TransitionSnapshot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_onStatusChanged);
+      widget.animation.addStatusListener(_onStatusChanged);
+      _refresh();
+    }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    widget.animation.removeStatusListener(_onStatusChanged);
+    _navigator?.userGestureInProgressNotifier.removeListener(_refresh);
+    _controller.dispose();
     super.dispose();
   }
 
-  @override
-  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    final PageRoute<dynamic> route = widget.route;
-    if (backEvent.isButtonEvent || !route.isCurrent || !route.popGestureEnabled) {
-      return false;
-    }
-    _dragging = true;
-    _committing = false;
-    _commitFrom = 0;
-    route.handleStartBackGesture(progress: 1 - backEvent.progress);
-    return true;
-  }
+  void _onStatusChanged(AnimationStatus _) => _refresh();
 
-  @override
-  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    if (!_dragging) return;
-    widget.route.handleUpdateBackGestureProgress(progress: 1 - backEvent.progress);
-  }
-
-  @override
-  void handleCancelBackGesture() {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.route.handleCancelBackGesture();
-  }
-
-  @override
-  void handleCommitBackGesture() {
-    if (!_dragging) return;
-    _dragging = false;
-    _commitFrom = (1 - widget.animation.value).clamp(0.0, 1.0);
-    _committing = true;
-    widget.route.handleCommitBackGesture();
+  void _refresh() {
+    // 只在「返回」相关阶段启用快照：
+    // - 预测返回手势进行中（拖动、取消回弹、松手提交都由 userGestureInProgress 覆盖）；
+    // - 路由反向动画（按钮返回 / 系统返回的 pop 收尾）。
+    // 正向 push 不启用，页面加载出来的新内容可以正常显示。
+    final bool gesture = _navigator?.userGestureInProgress ?? false;
+    final bool reverse = widget.animation.status == AnimationStatus.reverse;
+    final bool active = gesture || reverse;
+    if (active == _active) return;
+    _active = active;
+    _controller.allowSnapshotting = active;
+    if (!active) _controller.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.animation,
+    // permissive：如果页面里含平台视图（如网页登录页）会自动退回实时绘制，
+    // 不会抛异常，只是不享受快照加速。
+    return SnapshotWidget(
+      controller: _controller,
+      mode: SnapshotMode.permissive,
+      autoresize: true,
       child: widget.child,
-      builder: (BuildContext context, Widget? child) {
-        final double v = widget.animation.value;
-        final double t;
-        if (_committing) {
-          // 松手提交：路由动画从 1 反向到 0，把剩余位移从 _commitFrom 平滑补到 1。
-          final double u = (1 - v).clamp(0.0, 1.0);
-          t = _commitFrom + (1 - _commitFrom) * Curves.easeOutCubic.transform(u);
-        } else {
-          // 跟手拖动 / 取消回弹 / 普通 push、pop：位移比例 = 1 - 路由动画值。
-          t = (1 - v).clamp(0.0, 1.0);
-        }
-        if (t <= 0.0) return child!;
-        return Transform.translate(
-          offset: Offset(t * MediaQuery.sizeOf(context).width, 0),
-          child: child,
-        );
-      },
     );
   }
 }

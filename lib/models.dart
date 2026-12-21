@@ -128,6 +128,15 @@ class Playlist {
   final List<String> tags;
   final bool isChart;
 
+  /// 歌单归属的用户 ID（`creator.userId`，缺失时取 `userId`）。
+  final int ownerId;
+
+  /// 是否是我收藏（收藏）的歌单；`/api/user/playlist` 返回的 `subscribed`。
+  final bool subscribed;
+
+  /// 网易云特殊歌单类型：5 = 我喜欢的音乐，0 = 普通歌单。
+  final int specialType;
+
   const Playlist({
     required this.id,
     required this.name,
@@ -142,7 +151,13 @@ class Playlist {
     this.updateFrequency = '',
     this.tags = const [],
     this.isChart = false,
+    this.ownerId = 0,
+    this.subscribed = false,
+    this.specialType = 0,
   });
+
+  /// 「我喜欢的音乐」是网易云内置的默认歌单，不算用户自己新建/收藏的歌单。
+  bool get isLikedPlaylist => specialType == 5;
 
   String coverAt(int size) => sizedPic(cover, size);
 
@@ -165,6 +180,11 @@ class Playlist {
       updateFrequency: (p['updateFrequency'] ?? '').toString(),
       tags: tagsRaw is List ? tagsRaw.map((e) => e.toString()).toList() : const [],
       isChart: isChart,
+      ownerId: c != null
+          ? (c['userId'] as num?)?.toInt() ?? (p['userId'] as num?)?.toInt() ?? 0
+          : (p['userId'] as num?)?.toInt() ?? 0,
+      subscribed: p['subscribed'] == true,
+      specialType: (p['specialType'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -175,6 +195,9 @@ class Playlist {
     int? creatorId,
     String? creatorAvatar,
     List<String>? tags,
+    int? ownerId,
+    bool? subscribed,
+    int? specialType,
   }) =>
       Playlist(
         id: id,
@@ -190,6 +213,9 @@ class Playlist {
         updateFrequency: updateFrequency ?? this.updateFrequency,
         tags: tags ?? this.tags,
         isChart: isChart,
+        ownerId: ownerId ?? this.ownerId,
+        subscribed: subscribed ?? this.subscribed,
+        specialType: specialType ?? this.specialType,
       );
 }
 
