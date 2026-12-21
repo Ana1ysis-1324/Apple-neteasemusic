@@ -6,11 +6,12 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.3.1.apk` 与 `apple_music_netease-v1.3.1-windows-x64.zip`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.3.2.apk` 与 `apple_music_netease-v1.3.2-windows-x64.zip`）
 
 ## 一、已实现功能
 
 - **平板横屏 & Windows 宽屏适配（v1.3.0 新增，参考 MeiloX 的 `AppleMusicTabletLayout` / `LandscapeMiniPlayer` / `DeviceInfo`）**：自定义宽屏判定 `usesTabletWide`——手机竖屏与窄横屏保持手机样式；短边 ≥ 600dp 且横屏的平板、以及 Windows 等桌面窗口使用宽屏布局。主界面改为「左侧 236dp 导航栏（品牌 / 搜索 / 首页 / 发现 / 媒体库 / 设置 / 账号卡片）+ 右侧圆角 24dp 白色内容卡片（带柔和阴影）」；底部迷你播放器与播放器改为居中的 760dp 宽胶囊（`LandscapeMiniPlayerCapsule`，含上一首 / 播放暂停 / 下一首与进度条）。播放页左右分栏：左列为封面 / 歌名歌手 / 星标 / 进度条 / 播放模式与上一首 / 播放暂停 / 下一首，右列为半透明玻璃卡片，可在「歌词」与「队列」间用右下角按钮切换（`_TabletPane`）。首页 / 发现 / 媒体库 / 搜索 / 歌单 / 歌曲列表均按宽屏尺寸重排（推荐卡 282×344、歌单网格更大列宽、设置与均衡器内容限宽 760dp 居中、搜索限宽 980dp）。Windows 端窗口默认 1280×800（16:10 平板横屏比例）、最小 1024×640，音频后端接入 `just_audio_media_kit`（libmpv），并可通过 WebView2 网页登录或手机号验证码登录。
+- **主页下滑收起底栏（v1.3.2 新增，参考 MeiloX 的 `MeiloXNavigationScrollState` 与紧凑底栏）**：手机端在首页等主 Tab 向下滑动约 64dp 后，底部四 Tab 液态玻璃导航胶囊连续收缩为当前 Tab 的圆形按钮，迷你播放器同时下移并加高为与圆钮、搜索圆钮并排的「内联」胶囊（只保留封面、歌名歌手与播放/暂停，隐藏下一首与进度条）；向上滑动约 48dp、滚回顶部或顶部下拉时恢复完整导航胶囊与独立迷你播放器；点击收起后的圆形按钮也会展开导航。展开/收起由同一个 340ms `easeOutCubic` 进度驱动，位置、宽度、高度同步插值。迷你播放器与宽屏横屏播放器的播放/暂停、上一首/下一首图标改为 MeiloX 同款自绘实心圆角三角 / 双圆角竖条（`MeiloPlayPauseButton` 切换时 60ms 收缩到 0.3 再 220ms 回弹并交叉淡化；`MeiloSkipButton` 点击时按 MeiloX 节奏播放 520ms 的双三角滚动动画）。
 - **主界面（v1.1.0 起，MeiloX 浅色复刻）**：整体切换为 MeiloX / iOS 浅色风格——纯白背景、纯黑文字、iOS 红 `#FF453A` 强调色、分组列表浅灰底；大标题导航栏（展开时大标题、滚动收起后淡出并显示居中紧凑标题）、顶栏右侧「音源 + 头像」合并胶囊；首页白底黑字问候语（按时间段自动切换 夜深了 / 早上好 / 中午好 / 下午好 / 晚上好）、225×300 圆角推荐卡片横滑（每日推荐自绘日历图标显示当日日期、心动模式）、「根据「歌名」为你推荐」三行一列横向分页歌曲流（右侧露出下一列 peek、48dp 封面、省略号更多按钮）、推荐歌单与排行榜横滑卡片。
 - **液态玻璃（v1.1.2：真实折射 + 模糊 + 染色 + 边缘高光）**：
   - 底层改用开源库 [g1455](https://github.com/PlugFox/g1455)（纯 Dart + 片元着色器，无平台通道；按 Apple iOS 26 材质标定）：`GlassHost` 放在 `MaterialApp.builder`（Navigator 之上），统一捕获所有页面与弹层下方的画面；每块玻璃（`GlassSurface`）从这份共享捕获里取样，由着色器完成 **边缘折射（透镜位移）+ 模糊 + 半透明染色 + 边缘 rim 高光**——这才是 Apple Music / iOS 26 的 Liquid Glass，而不是单纯给背景加一层模糊。只有下方内容变化时才重新捕获，静止画面零捕获。
@@ -46,7 +47,7 @@
 
 ### Android
 
-1. 下载 Release 中的 `apple_music_netease-v1.3.1.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.3.2.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -58,7 +59,7 @@
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.3.1`（versionCode 27）
+- 版本：`1.3.2`（versionCode 28）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -71,7 +72,7 @@
 
 ### Windows 桌面版
 
-1. 下载 Release 中的 `apple_music_netease-v1.3.1-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
+1. 下载 Release 中的 `apple_music_netease-v1.3.2-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
 2. 双击 `apple_music_netease.exe` 启动；界面直接使用宽屏平板横屏布局（左侧导航 + 右侧内容卡片，播放页左右分栏）。
 3. 登录：在「资料库 → 登录 / 注册」中打开官方网页登录页（内置 WebView2），或使用同一弹层中的「手机号 + 短信验证码」登录。
 4. Windows 端音频由 `just_audio_media_kit`（libmpv）输出；系统均衡器仅 Android 可用，Windows 端均衡器页会显示提示。
@@ -140,7 +141,7 @@ ios/ web/ linux/             其他平台骨架
 
 ## 六、界面参考与致谢
 
-主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮；v1.1.1 参照 Apple Music 把顶部标题栏与底部导航 / 迷你播放器 / 搜索圆钮做成能透出背景的液态玻璃；v1.1.2 改用开源库 [g1455](https://github.com/PlugFox/g1455)（MIT）实现真正的液态玻璃——`GlassHost` 共享捕获 + `GlassSurface` 片元着色器（边缘折射 / 模糊 / 染色 / rim 高光）；v1.1.3 进一步优化底栏 / 迷你播放器点击切换的流畅度（页面缓存、玻璃与内容分层重绘、细分通知、隐藏玻璃剔除捕获）；v1.1.4 优化播放页返回主界面的转场流畅度（低分辨率背景替换全屏高斯模糊、播放页各区块独立重绘边界）；v1.1.5 把播放页背景换成封面主色深色渐变，不再出现糊掉的全屏封面；v1.1.6 接入系统 MediaSession（控制中心 / 锁屏 / 通知栏媒体控制）；v1.1.7 优化歌单等二级页全面屏侧滑返回的手势动画（手势期间玻璃降级、歌单头部模糊改为主色渐变）；v1.1.8 增加全局转场跟踪并在全部转场期间停用玻璃捕获；v1.1.9 恢复 1.1.7 的预测返回样式，改用转场快照加速；v1.2.0 重做智能过渡（双播放器重叠交叉淡化）与淡入淡出（真正出声后淡入），媒体库增加创建 / 收藏歌单分段切换；v1.2.1 加强淡入淡出（感知 dB 曲线、加长时长、切歌前淡出、轮询兜底确保生效）；v1.2.2 新增均衡器（系统 Equalizer + 11 个预设 + 5 段滑块 + 自定义，实时生效并持久化）。v1.2.3 修复点击星标收藏提示「请求参数错误」：改用正确的 `/api/radio/like`（weapi，参数 `alg` / `trackId` / `like` / `time`），失败时再回退 eapi 的 `/api/song/like`（`trackId` / `userid` / `like`）。v1.2.4 修复播放页底部播放模式按钮点击无反应：改为列表循环 → 单曲循环 → 随机播放 → 顺序播放循环切换，图标实时变化（v1.3.0 按反馈去掉点击后的气泡提示）；v1.3.0 新增平板横屏与 Windows 宽屏适配（参考 MeiloX 的平板布局：左侧导航 + 右侧内容卡片、居中迷你播放器、播放页左右分栏）并接入 Windows 桌面工程与 media_kit 音频后端；v1.3.1 修复手机端二级页迷你播放器悬在屏幕正中间的问题（`MiniPlayer` 作为 `Scaffold.bottomNavigationBar` 时 `Center` 会撑满整屏高度，改为 `heightFactor: 1` 的 `Align` 仅水平居中），并把源码包更新为包含 `windows/` 工程与自动构建流水线。选型前也调研了 [whynotmake-it/flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)、[renancaraujo/liquido](https://github.com/renancaraujo/liquido) 等项目的实现思路（前者基于 BackdropFilter + shader，后者为逐像素多重采样的实验实现）；g1455 无需平台通道、按内容变化才捕获、在 Android Vulkan / GLES 与 Skia 上均有支持，故最终采用。本项目界面布局与交互思路参考 MeiloX，未复制其源码、字体或美术资源；自绘图标使用 Flutter Canvas 重新绘制。
+主界面（导航 / 首页 / 发现 / 媒体库 / 搜索 / 设置 / 歌单 / 歌曲列表等）与播放页的视觉方向参考了开源项目 [MeiloX](https://github.com/MeiloX/MeiloX)（Kotlin / Jetpack Compose，GPLv3）；底部液态玻璃材质参考了开源项目 [Glasmio](https://github.com/NEORUAA/Glasmio) 的参数文档（材质参数：模糊 sigma、饱和度、染色透明度、高光与内阴影层次）。v1.1.0 起主界面改为 MeiloX 浅色风格：大标题折叠导航栏、顶栏音源 + 头像合并胶囊、225×300 推荐卡、三行一列横向分页歌曲流、悬浮液态玻璃底栏与搜索圆钮；v1.1.1 参照 Apple Music 把顶部标题栏与底部导航 / 迷你播放器 / 搜索圆钮做成能透出背景的液态玻璃；v1.1.2 改用开源库 [g1455](https://github.com/PlugFox/g1455)（MIT）实现真正的液态玻璃——`GlassHost` 共享捕获 + `GlassSurface` 片元着色器（边缘折射 / 模糊 / 染色 / rim 高光）；v1.1.3 进一步优化底栏 / 迷你播放器点击切换的流畅度（页面缓存、玻璃与内容分层重绘、细分通知、隐藏玻璃剔除捕获）；v1.1.4 优化播放页返回主界面的转场流畅度（低分辨率背景替换全屏高斯模糊、播放页各区块独立重绘边界）；v1.1.5 把播放页背景换成封面主色深色渐变，不再出现糊掉的全屏封面；v1.1.6 接入系统 MediaSession（控制中心 / 锁屏 / 通知栏媒体控制）；v1.1.7 优化歌单等二级页全面屏侧滑返回的手势动画（手势期间玻璃降级、歌单头部模糊改为主色渐变）；v1.1.8 增加全局转场跟踪并在全部转场期间停用玻璃捕获；v1.1.9 恢复 1.1.7 的预测返回样式，改用转场快照加速；v1.2.0 重做智能过渡（双播放器重叠交叉淡化）与淡入淡出（真正出声后淡入），媒体库增加创建 / 收藏歌单分段切换；v1.2.1 加强淡入淡出（感知 dB 曲线、加长时长、切歌前淡出、轮询兜底确保生效）；v1.2.2 新增均衡器（系统 Equalizer + 11 个预设 + 5 段滑块 + 自定义，实时生效并持久化）。v1.2.3 修复点击星标收藏提示「请求参数错误」：改用正确的 `/api/radio/like`（weapi，参数 `alg` / `trackId` / `like` / `time`），失败时再回退 eapi 的 `/api/song/like`（`trackId` / `userid` / `like`）。v1.2.4 修复播放页底部播放模式按钮点击无反应：改为列表循环 → 单曲循环 → 随机播放 → 顺序播放循环切换，图标实时变化（v1.3.0 按反馈去掉点击后的气泡提示）；v1.3.0 新增平板横屏与 Windows 宽屏适配（参考 MeiloX 的平板布局：左侧导航 + 右侧内容卡片、居中迷你播放器、播放页左右分栏）并接入 Windows 桌面工程与 media_kit 音频后端；v1.3.1 修复手机端二级页迷你播放器悬在屏幕正中间的问题（`MiniPlayer` 作为 `Scaffold.bottomNavigationBar` 时 `Center` 会撑满整屏高度，改为 `heightFactor: 1` 的 `Align` 仅水平居中），并把源码包更新为包含 `windows/` 工程与自动构建流水线；v1.3.2 新增主页向下滑动收起底栏（导航胶囊收缩为当前 Tab 圆钮、迷你播放器变为内联胶囊，向上滑/回到顶部恢复），并把迷你播放器按钮换成 MeiloX 同款自绘圆角实心图标与按压 / 切歌动画。选型前也调研了 [whynotmake-it/flutter_liquid_glass](https://github.com/whynotmake-it/flutter_liquid_glass)、[renancaraujo/liquido](https://github.com/renancaraujo/liquido) 等项目的实现思路（前者基于 BackdropFilter + shader，后者为逐像素多重采样的实验实现）；g1455 无需平台通道、按内容变化才捕获、在 Android Vulkan / GLES 与 Skia 上均有支持，故最终采用。本项目界面布局与交互思路参考 MeiloX，未复制其源码、字体或美术资源；自绘图标使用 Flutter Canvas 重新绘制。
 
 ## 七、免责声明
 

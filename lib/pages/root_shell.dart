@@ -23,9 +23,88 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> {
+class _RootShellState extends State<RootShell>
+    with SingleTickerProviderStateMixin {
   int _tab = 0;
   final Set<int> _visited = {0};
+
+  /// 手机底栏「滚动收起」进度（0 展开 → 1 紧凑）。
+  ///
+  /// 参考 MeiloX 的导航栏滚动收起逻辑：主页等内容向下滑动后，四 Tab 导航胶囊
+  /// 形变为当前 Tab 的圆形按钮，迷你播放器下移成为夹在圆形按钮与搜索圆钮之间
+  /// 的内联胶囊（只保留封面、歌名歌手与播放按钮）；回到顶部或向上滑动恢复。
+  late final AnimationController _compactCtl;
+  bool _compact = false;
+  double _scrollAccum = 0;
+  static const List<IconData> _tabIcons = [
+    Icons.home_rounded,
+    Icons.explore_rounded,
+    Icons.library_music_rounded,
+    Icons.settings_rounded,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _compactCtl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+    );
+  }
+
+  @override
+  void dispose() {
+    _compactCtl.dispose();
+    super.dispose();
+  }
+
+  void _setCompact(bool compact) {
+    if (_compact == compact) return;
+    _compact = compact;
+    _scrollAccum = 0;
+    if (compact) HapticFeedback.selectionClick();
+    _compactCtl.animateTo(
+      compact ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// 监听当前 Tab 的最外层纵向滚动：
+  /// - 展开时向下滑动累计 64dp → 收起；
+  /// - 收起后向上滑动累计 48dp、回到顶部或顶部下拉 → 展开。
+  bool _handleScrollNotify(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final m = n.metrics;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _scrollAccum = 0;
+    } else if (n is ScrollUpdateNotification) {
+      final d = n.scrollDelta ?? 0.0;
+      if (d == 0) return false;
+      if (!_compact) {
+        if (d < 0) {
+          final v = _scrollAccum + d;
+          _scrollAccum = v < 0 ? 0 : v;
+        } else if (m.maxScrollExtent > 0) {
+          _scrollAccum += d;
+          if (_scrollAccum >= 64 && m.pixels > 4) _setCompact(true);
+        }
+      } else {
+        if (d < 0) {
+          _scrollAccum -= d;
+          if (_scrollAccum >= 48 || m.pixels <= m.minScrollExtent + 4) {
+            _setCompact(false);
+          }
+        } else {
+          _scrollAccum = 0;
+        }
+      }
+    } else if (n is OverscrollNotification && _compact && n.overscroll < 0) {
+      _scrollAccum -= n.overscroll;
+      if (_scrollAccum >= 24) _setCompact(false);
+    }
+    return false;
+  }
 
   /// 每个 Tab 的页面 widget 只创建一次并缓存。
   ///
@@ -51,6 +130,7 @@ class _RootShellState extends State<RootShell> {
     if (i == _tab) return;
     HapticFeedback.selectionClick();
     _pages[i] ??= _createPage(i);
+    _setCompact(false);
     setState(() {
       _tab = i;
       _visited.add(i);
@@ -96,119 +176,217 @@ class _RootShellState extends State<RootShell> {
               child: RepaintBoundary(child: _AppBackdrop()),
             ),
             Positioned.fill(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  for (var i = 0; i < 4; i++)
-                    TickerMode(
-                      enabled: i == _tab,
-                      child: RepaintBoundary(child: _page(i)),
-                    ),
-                ],
-              ),
-            ),
-
-            // 悬浮迷你播放器：位于液态玻璃栏上方 8dp。
-            Positioned(
-              left: MeiloX.navSideMargin,
-              right: MeiloX.navSideMargin,
-              bottom: navTop + MeiloX.miniPlayerGap,
-              child: const RepaintBoundary(child: MiniPlayerCapsule()),
-            ),
-
-            // 液态玻璃导航胶囊（左侧）+ 独立搜索圆钮（右侧）。
-            Positioned(
-              left: MeiloX.navSideMargin,
-              right: rightEdgeForNav,
-              bottom: navBottom,
-              height: MeiloX.navHeight,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // 静态玻璃底层：选中指示器的滑动与按压缩放缓动只重绘上层，
-                  // 不会再执行玻璃着色器或让玻璃表面重建。
-                  Positioned.fill(
-                    child: LiquidGlass(
-                      borderRadius: BorderRadius.circular(MeiloX.navHeight / 2),
-                      finish: GlassStyles.clear,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: LayoutBuilder(
-                        builder: (context, cons) {
-                          final slot = cons.maxWidth / 4;
-                          return Stack(
-                            children: [
-                              AnimatedPositioned(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOutCubic,
-                                left: _tab * slot,
-                                top: (MeiloX.navHeight - 52) / 2,
-                                width: slot,
-                                height: 52,
-                                child: const _GlassIndicator(),
-                              ),
-                              Row(
-                                children: [
-                                  _TabButton(
-                                    label: '首页',
-                                    icon: Icons.home_rounded,
-                                    active: _tab == 0,
-                                    onTap: () => _select(0),
-                                  ),
-                                  _TabButton(
-                                    label: '发现',
-                                    icon: Icons.explore_rounded,
-                                    active: _tab == 1,
-                                    onTap: () => _select(1),
-                                  ),
-                                  _TabButton(
-                                    label: '媒体库',
-                                    icon: Icons.library_music_rounded,
-                                    active: _tab == 2,
-                                    onTap: () => _select(2),
-                                  ),
-                                  _TabButton(
-                                    label: '设置',
-                                    icon: Icons.settings_rounded,
-                                    active: _tab == 3,
-                                    onTap: () => _select(3),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotify,
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      TickerMode(
+                        enabled: i == _tab,
+                        child: RepaintBoundary(child: _page(i)),
                       ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            Positioned(
-              right: MeiloX.navSideMargin,
-              bottom: navBottom,
-              width: MeiloX.searchSize,
-              height: MeiloX.searchSize,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _openSearch,
-                child: LiquidGlass(
-                  borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
-                  finish: GlassStyles.clear,
-                  width: MeiloX.searchSize,
-                  height: MeiloX.searchSize,
-                  child: const Center(
-                    child: Icon(Icons.search_rounded, size: 32, color: mText),
-                  ),
-                ),
+
+            // 底部悬浮层：导航（展开胶囊 ↔ 收起圆钮）、迷你播放器（展开 ↔ 内联）
+            // 与搜索圆钮，全部由同一收起进度驱动，位置与尺寸保持连续同步。
+            Positioned.fill(
+              child: _phoneChrome(
+                screenW: MediaQuery.sizeOf(context).width,
+                navBottom: navBottom,
+                navTop: navTop,
+                rightEdgeForNav: rightEdgeForNav,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// 手机端底部悬浮层。
+  ///
+  /// 展开（p=0）：上方独立迷你播放器胶囊 + 下方四 Tab 导航胶囊 + 右侧搜索圆钮。
+  /// 收起（p=1，参考 MeiloX 紧凑底栏）：导航胶囊收缩为当前 Tab 的圆形按钮，迷你
+  /// 播放器下移、加高并与两侧圆形按钮并排，隐藏下一首与进度条（内联形态）；
+  /// 点击圆形按钮即展开导航。
+  Widget _phoneChrome({
+    required double screenW,
+    required double navBottom,
+    required double navTop,
+    required double rightEdgeForNav,
+  }) {
+    final navFullW = screenW - MeiloX.navSideMargin - rightEdgeForNav;
+    final compactSide = MeiloX.navSideMargin + MeiloX.navHeight + MeiloX.navGap;
+    return Stack(
+      children: [
+        // 迷你播放器 + 导航胶囊由同一收起进度驱动，保持连续同步。
+        AnimatedBuilder(
+          animation: _compactCtl,
+          builder: (context, _) {
+            final p = _compactCtl.value.clamp(0.0, 1.0);
+            final navW = navFullW + (MeiloX.navHeight - navFullW) * p;
+            final miniSide =
+                MeiloX.navSideMargin + (compactSide - MeiloX.navSideMargin) * p;
+            final expandedMiniBottom = navTop + MeiloX.miniPlayerGap;
+            final miniBottom =
+                expandedMiniBottom + (navBottom - expandedMiniBottom) * p;
+            final miniHeight =
+                MeiloX.miniPlayerHeight +
+                (MeiloX.navHeight - MeiloX.miniPlayerHeight) * p;
+            final expandedOpacity = (1 - p * 3).clamp(0.0, 1.0);
+            final compactOpacity = ((p - 0.3) / 0.7).clamp(0.0, 1.0);
+            return Stack(
+              children: [
+                // 迷你播放器：收起时下移并与两侧圆形按钮排成一行。
+                Positioned(
+                  left: miniSide,
+                  right: miniSide,
+                  bottom: miniBottom,
+                  height: miniHeight,
+                  child: RepaintBoundary(
+                    child: MiniPlayerCapsule(height: miniHeight, inline: p),
+                  ),
+                ),
+
+                // 液态玻璃导航：展开为四 Tab 胶囊，收起后形变为当前 Tab 的圆形按钮。
+                Positioned(
+                  left: MeiloX.navSideMargin,
+                  bottom: navBottom,
+                  width: navW,
+                  height: MeiloX.navHeight,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _compact ? () => _setCompact(false) : null,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // 静态玻璃底层：宽度随收起进度连续收缩成圆形。
+                        Positioned.fill(
+                          child: LiquidGlass(
+                            borderRadius: BorderRadius.circular(
+                              MeiloX.navHeight / 2,
+                            ),
+                            finish: GlassStyles.clear,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                        if (p < 0.999)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              ignoring: _compact,
+                              child: Opacity(
+                                opacity: expandedOpacity,
+                                child: ClipRect(
+                                  child: OverflowBox(
+                                    alignment: Alignment.centerLeft,
+                                    minWidth: navFullW,
+                                    maxWidth: navFullW,
+                                    child: RepaintBoundary(
+                                      child: LayoutBuilder(
+                                        builder: (context, cons) {
+                                          final slot = cons.maxWidth / 4;
+                                          return Stack(
+                                            children: [
+                                              AnimatedPositioned(
+                                                duration: const Duration(
+                                                  milliseconds: 300,
+                                                ),
+                                                curve: Curves.easeOutCubic,
+                                                left: _tab * slot,
+                                                top:
+                                                    (MeiloX.navHeight - 52) / 2,
+                                                width: slot,
+                                                height: 52,
+                                                child: const _GlassIndicator(),
+                                              ),
+                                              Row(
+                                                children: [
+                                                  _TabButton(
+                                                    label: '首页',
+                                                    icon: _tabIcons[0],
+                                                    active: _tab == 0,
+                                                    onTap: () => _select(0),
+                                                  ),
+                                                  _TabButton(
+                                                    label: '发现',
+                                                    icon: _tabIcons[1],
+                                                    active: _tab == 1,
+                                                    onTap: () => _select(1),
+                                                  ),
+                                                  _TabButton(
+                                                    label: '媒体库',
+                                                    icon: _tabIcons[2],
+                                                    active: _tab == 2,
+                                                    onTap: () => _select(2),
+                                                  ),
+                                                  _TabButton(
+                                                    label: '设置',
+                                                    icon: _tabIcons[3],
+                                                    active: _tab == 3,
+                                                    onTap: () => _select(3),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (p > 0.01)
+                          Positioned.fill(
+                            child: Center(
+                              child: Opacity(
+                                opacity: compactOpacity,
+                                child: Transform.scale(
+                                  scale: 0.72 + 0.28 * compactOpacity,
+                                  child: Icon(
+                                    _tabIcons[_tab],
+                                    size: 28,
+                                    color: mAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+
+        // 独立搜索圆钮（右侧，收起时保持不动）。
+        Positioned(
+          right: MeiloX.navSideMargin,
+          bottom: navBottom,
+          width: MeiloX.searchSize,
+          height: MeiloX.searchSize,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openSearch,
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(MeiloX.searchSize / 2),
+              finish: GlassStyles.clear,
+              width: MeiloX.searchSize,
+              height: MeiloX.searchSize,
+              child: const Center(
+                child: Icon(Icons.search_rounded, size: 32, color: mText),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

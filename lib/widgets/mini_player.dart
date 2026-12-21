@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -9,7 +11,7 @@ import 'common.dart';
 import 'glass.dart';
 import 'meilox_ui.dart';
 
-/// MeiloX 风格的悬浮迷你播放器胶囊（高 50dp、白玻璃、大圆角）。
+/// MeiloX 风格的悬浮迷你播放器胶囊（展开高 50dp；内联形态高 60dp），白玻璃、大圆角。
 ///
 /// 性能要点：
 /// - 玻璃背景 [LiquidGlass] 静态放置，只有内容区监听播放器状态；播放/暂停、
@@ -18,11 +20,25 @@ import 'meilox_ui.dart';
 /// - 显示/隐藏与封面标题只监听 [PlayerController.currentListenable]（仅切歌时
 ///   变化），不跟随进度、歌词行、缓冲状态等通知重建。
 class MiniPlayerCapsule extends StatelessWidget {
-  const MiniPlayerCapsule({super.key});
+  const MiniPlayerCapsule({
+    super.key,
+    this.height = MeiloX.miniPlayerHeight,
+    this.inline = 0,
+  });
+
+  /// 胶囊高度：展开 50dp；主页滚动收起后的内联形态 60dp（与导航圆钮、搜索圆钮等高）。
+  final double height;
+
+  /// 内联紧凑进度 0（展开）→ 1（与导航圆钮、搜索圆钮并排的内联形态）。
+  ///
+  /// 内联时隐藏下一首按钮与底部进度条，只保留封面、歌名歌手与播放 / 暂停，
+  /// 对应 MeiloX 紧凑底栏里的迷你播放器形态。
+  final double inline;
 
   @override
   Widget build(BuildContext context) {
     final player = AppScope.of(context).player;
+    final p = inline.clamp(0.0, 1.0).toDouble();
     return ValueListenableBuilder<Song?>(
       valueListenable: player.currentListenable,
       builder: (context, song, _) {
@@ -31,15 +47,13 @@ class MiniPlayerCapsule extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => openNowPlaying(context),
           child: SizedBox(
-            height: MeiloX.miniPlayerHeight,
+            height: height,
             child: Stack(
               fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
                 LiquidGlass(
-                  borderRadius: BorderRadius.circular(
-                    MeiloX.miniPlayerHeight / 2,
-                  ),
+                  borderRadius: BorderRadius.circular(height / 2),
                   finish: GlassStyles.mini,
                   child: const SizedBox.expand(),
                 ),
@@ -89,36 +103,68 @@ class MiniPlayerCapsule extends StatelessWidget {
                               ],
                             ),
                           ),
-                          _MiniButton(
+                          MeiloPlayPauseButton(
+                            playing: player.playing,
+                            loading: player.loadingTrack,
                             onTap: player.loadingTrack
                                 ? null
                                 : () => player.toggle(),
-                            child: player.loadingTrack
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                      color: mText,
-                                    ),
-                                  )
-                                : Icon(
-                                    player.playing
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    size: 34,
-                                    color: mText,
-                                  ),
+                            size: 24,
                           ),
-                          _MiniButton(
-                            onTap: () => player.next(),
-                            child: const _SkipNextGlyph(),
+                          // 下一首：收起过程中宽度收窄并淡出（MeiloX 内联播放器只留播放键）。
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              widthFactor: (1 - p).clamp(0.0, 1.0).toDouble(),
+                              child: Opacity(
+                                opacity: (1 - p).clamp(0.0, 1.0).toDouble(),
+                                child: MeiloSkipButton(
+                                  onTap: () => player.next(),
+                                  size: 26,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
+                if (p < 0.999)
+                  Positioned(
+                    left: 18,
+                    right: 18,
+                    bottom: 6,
+                    height: 2.5,
+                    child: Opacity(
+                      opacity: (1 - p).clamp(0.0, 1.0).toDouble(),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: ColoredBox(
+                          color: mText.withValues(alpha: 0.12),
+                          child: ValueListenableBuilder<Duration>(
+                            valueListenable: player.positionListenable,
+                            builder: (context, pos, _) {
+                              final durMs = player.duration.inMilliseconds;
+                              final f = durMs > 0
+                                  ? (pos.inMilliseconds / durMs).clamp(0.0, 1.0)
+                                  : 0.0;
+                              return Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: f,
+                                  heightFactor: 1,
+                                  child: ColoredBox(
+                                    color: mText.withValues(alpha: 0.72),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -222,42 +268,22 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
                               bottom: 0,
                               child: Row(
                                 children: [
-                                  _MiniButton(
+                                  MeiloSkipButton(
+                                    forward: false,
                                     onTap: player.previous,
-                                    child: const Icon(
-                                      Icons.skip_previous_rounded,
-                                      size: 28,
-                                      color: mText,
-                                    ),
+                                    size: 24,
                                   ),
-                                  _MiniButton(
+                                  MeiloPlayPauseButton(
+                                    playing: player.playing,
+                                    loading: player.loadingTrack,
                                     onTap: player.loadingTrack
                                         ? null
                                         : () => player.toggle(),
-                                    child: player.loadingTrack
-                                        ? const SizedBox(
-                                            width: 22,
-                                            height: 22,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.2,
-                                              color: mText,
-                                            ),
-                                          )
-                                        : Icon(
-                                            player.playing
-                                                ? Icons.pause_rounded
-                                                : Icons.play_arrow_rounded,
-                                            size: 34,
-                                            color: mText,
-                                          ),
+                                    size: 24,
                                   ),
-                                  _MiniButton(
+                                  MeiloSkipButton(
                                     onTap: () => player.next(),
-                                    child: const Icon(
-                                      Icons.skip_next_rounded,
-                                      size: 28,
-                                      color: mText,
-                                    ),
+                                    size: 24,
                                   ),
                                 ],
                               ),
@@ -312,91 +338,370 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
   }
 }
 
-/// 参考 iOS `forward.end.fill`：双三角 + 竖条。
-class _SkipNextGlyph extends StatelessWidget {
-  const _SkipNextGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(
-      width: 29,
-      height: 22,
-      child: CustomPaint(painter: _SkipNextPainter()),
-    );
+/// iOS / MeiloX 风格的实心圆角多边形路径。
+Path _roundedPolygon(List<Offset> pts, double radius) {
+  final path = Path();
+  final n = pts.length;
+  for (var i = 0; i < n; i++) {
+    final cur = pts[i];
+    final prev = pts[(i - 1 + n) % n];
+    final next = pts[(i + 1) % n];
+    var v1 = prev - cur;
+    var v2 = next - cur;
+    final l1 = v1.distance;
+    final l2 = v2.distance;
+    if (l1 == 0 || l2 == 0) continue;
+    v1 = v1 / l1;
+    v2 = v2 / l2;
+    final dot = (v1.dx * v2.dx + v1.dy * v2.dy).clamp(-1.0, 1.0).toDouble();
+    final angle = math.acos(dot);
+    final tanHalf = math.tan(angle / 2);
+    var d = tanHalf == 0 ? 0.0 : radius / tanHalf;
+    final maxD = math.min(l1, l2) / 2;
+    if (d > maxD) d = maxD;
+    final p1 = cur + v1 * d;
+    final p2 = cur + v2 * d;
+    if (i == 0) {
+      path.moveTo(p1.dx, p1.dy);
+    } else {
+      path.lineTo(p1.dx, p1.dy);
+    }
+    path.quadraticBezierTo(cur.dx, cur.dy, p2.dx, p2.dy);
   }
+  path.close();
+  return path;
 }
 
-class _SkipNextPainter extends CustomPainter {
-  const _SkipNextPainter();
+/// 绘制 MeiloX（SF Symbols `play.fill` 风格）的实心圆角向右三角。
+void _drawPlayGlyph(
+  Canvas canvas,
+  Offset center,
+  double height,
+  Paint paint, {
+  double? width,
+}) {
+  final w = width ?? height * 0.82;
+  final pts = [
+    Offset(center.dx - w / 2, center.dy - height / 2),
+    Offset(center.dx + w / 2, center.dy),
+    Offset(center.dx - w / 2, center.dy + height / 2),
+  ];
+  canvas.drawPath(_roundedPolygon(pts, height * 0.15), paint);
+}
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = mText
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final h = size.height;
-    final w = size.width;
-    final triW = 9.4;
-    final gap = 2.2;
-    final barW = 3.4;
-    final r = Radius.circular(1.4);
-    // 第一个三角
-    final p1 = Path()
-      ..moveTo(0.8, 1.2)
-      ..lineTo(0.8 + triW, h / 2)
-      ..lineTo(0.8, h - 1.2)
-      ..close();
-    canvas.drawPath(p1, p);
-    // 圆角缓冲：用圆点柔化三角尖与三个角
-    for (final o in [
-      Offset(0.6, 0.9),
-      Offset(0.6, h - 0.9),
-      Offset(0.8 + triW, h / 2),
-    ]) {
-      canvas.drawCircle(o, 1.1, p);
-    }
-    // 第二个三角
-    final x2 = 0.8 + triW + gap;
-    final p2 = Path()
-      ..moveTo(x2, 1.2)
-      ..lineTo(x2 + triW, h / 2)
-      ..lineTo(x2, h - 1.2)
-      ..close();
-    canvas.drawPath(p2, p);
-    for (final o in [
-      Offset(x2 - 0.2, 0.9),
-      Offset(x2 - 0.2, h - 0.9),
-      Offset(x2 + triW, h / 2),
-    ]) {
-      canvas.drawCircle(o, 1.1, p);
-    }
-    // 尾部竖条
-    final bar = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w - barW - 0.6, 1.4, barW, h - 2.8),
+/// 绘制 MeiloX（SF Symbols `pause.fill` 风格）的两条圆角竖条。
+void _drawPauseGlyph(Canvas canvas, Offset center, double size, Paint paint) {
+  final h = size * 0.68;
+  final barW = size * 0.215;
+  final gap = size * 0.15;
+  final total = barW * 2 + gap;
+  final r = Radius.circular(barW * 0.42);
+  final left = center.dx - total / 2;
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(Rect.fromLTWH(left, center.dy - h / 2, barW, h), r),
+    paint,
+  );
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(left + barW + gap, center.dy - h / 2, barW, h),
       r,
-    );
-    canvas.drawRRect(bar, p);
+    ),
+    paint,
+  );
+}
+
+/// MeiloX 迷你播放器的播放 / 暂停按钮。
+///
+/// 图标为自绘的实心圆角三角（播放）与双圆角竖条（暂停）；切换时与 MeiloX 相同：
+/// 先在 60ms 内整体缩到 0.3，再于 220ms 内回弹到 1，并交叉淡化新旧图标。
+class MeiloPlayPauseButton extends StatefulWidget {
+  const MeiloPlayPauseButton({
+    super.key,
+    required this.playing,
+    required this.onTap,
+    this.loading = false,
+    this.size = 24,
+    this.color = mText,
+  });
+
+  final bool playing;
+  final VoidCallback? onTap;
+  final bool loading;
+  final double size;
+  final Color color;
+
+  @override
+  State<MeiloPlayPauseButton> createState() => _MeiloPlayPauseButtonState();
+}
+
+class _MeiloPlayPauseButtonState extends State<MeiloPlayPauseButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+    value: 1,
+  );
+  late bool _from = widget.playing;
+  late bool _to = widget.playing;
+
+  @override
+  void didUpdateWidget(covariant MeiloPlayPauseButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing != widget.playing) {
+      _from = oldWidget.playing;
+      _to = widget.playing;
+      _ctl.forward(from: 0);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _MiniButton extends StatelessWidget {
-  const _MiniButton({required this.onTap, required this.child});
-
-  final VoidCallback? onTap;
-  final Widget child;
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(width: 44, height: 44, child: Center(child: child)),
+      onTap: widget.onTap,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: widget.loading
+              ? SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: widget.color,
+                  ),
+                )
+              : AnimatedBuilder(
+                  animation: _ctl,
+                  builder: (context, _) {
+                    final t = _ctl.value;
+                    // 0~0.21（约 60ms）缩到 0.3，随后 0.21~1（220ms）回弹到 1。
+                    double scale;
+                    if (t < 0.21) {
+                      scale = 1 - 0.7 * (t / 0.21);
+                    } else {
+                      final k = (t - 0.21) / 0.79;
+                      scale = 0.3 + 0.7 * Curves.easeOutQuad.transform(k);
+                    }
+                    final fade = (t / 0.3).clamp(0.0, 1.0).toDouble();
+                    final same = _from == _to;
+                    final box = widget.size + 8;
+                    return Transform.scale(
+                      scale: scale,
+                      child: SizedBox(
+                        width: box,
+                        height: box,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (!same && fade < 1)
+                              Opacity(
+                                opacity: 1 - fade,
+                                child: CustomPaint(
+                                  size: Size(box, box),
+                                  painter: _MeiloPlayPausePainter(
+                                    playing: _from,
+                                    color: widget.color,
+                                    glyphSize: widget.size,
+                                  ),
+                                ),
+                              ),
+                            Opacity(
+                              opacity: same ? 1 : fade,
+                              child: CustomPaint(
+                                size: Size(box, box),
+                                painter: _MeiloPlayPausePainter(
+                                  playing: _to,
+                                  color: widget.color,
+                                  glyphSize: widget.size,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
     );
   }
+}
+
+class _MeiloPlayPausePainter extends CustomPainter {
+  const _MeiloPlayPausePainter({
+    required this.playing,
+    required this.color,
+    required this.glyphSize,
+  });
+
+  final bool playing;
+  final Color color;
+  final double glyphSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    final c = Offset(size.width / 2, size.height / 2);
+    if (playing) {
+      _drawPauseGlyph(canvas, c, glyphSize, paint);
+    } else {
+      // 三角的光学中心比几何中心略偏左，整体右移 0.75dp。
+      _drawPlayGlyph(
+        canvas,
+        c + const Offset(0.75, 0),
+        glyphSize * 0.75,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MeiloPlayPausePainter oldDelegate) =>
+      oldDelegate.playing != playing ||
+      oldDelegate.color != color ||
+      oldDelegate.glyphSize != glyphSize;
+}
+
+/// MeiloX 迷你播放器的下一首 / 上一首按钮（两个实心圆角三角）。
+///
+/// 静止时显示两个三角；点击时按 MeiloX `AppleMusicSkipIcon` 的节奏播放 520ms
+/// 滚动动画：右三角滑出淡出、左三角移到右侧、新三角从左侧进入。
+/// [forward] 为 false 时水平镜像，用作上一首。
+class MeiloSkipButton extends StatefulWidget {
+  const MeiloSkipButton({
+    super.key,
+    required this.onTap,
+    this.forward = true,
+    this.size = 26,
+    this.color = mText,
+  });
+
+  final VoidCallback? onTap;
+  final bool forward;
+  final double size;
+  final Color color;
+
+  @override
+  State<MeiloSkipButton> createState() => _MeiloSkipButtonState();
+}
+
+class _MeiloSkipButtonState extends State<MeiloSkipButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  );
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap == null
+          ? null
+          : () {
+              _ctl.forward(from: 0);
+              onTap();
+            },
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: AnimatedBuilder(
+            animation: _ctl,
+            builder: (context, _) => Transform.scale(
+              scaleX: widget.forward ? 1 : -1,
+              child: CustomPaint(
+                size: Size(widget.size, widget.size),
+                painter: _MeiloSkipPainter(
+                  progress: _ctl.value,
+                  color: widget.color,
+                  size: widget.size,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MeiloSkipPainter extends CustomPainter {
+  const _MeiloSkipPainter({
+    required this.progress,
+    required this.color,
+    required this.size,
+  });
+
+  final double progress;
+  final Color color;
+  final double size;
+
+  @override
+  void paint(Canvas canvas, Size box) {
+    final t = progress.clamp(0.0, 1.0).toDouble();
+    final center = Offset(box.width / 2, box.height / 2);
+    // 静止时两枚三角的中心间距（对应 MeiloX 19.32/44 的比例）。
+    final spacing = size * (19.32 / 44);
+    final triH = size * 0.56;
+    final triW = triH * 0.76;
+
+    void drawTri(double pos, double scale, double alpha) {
+      if (alpha <= 0.01 || scale <= 0.02) return;
+      final paint = Paint()
+        ..color = color.withValues(alpha: color.a * alpha)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+      final cx = center.dx + (pos - 0.5) * spacing;
+      canvas.save();
+      canvas.translate(cx, center.dy);
+      canvas.scale(scale);
+      _drawPlayGlyph(canvas, Offset.zero, triH, paint, width: triW);
+      canvas.restore();
+    }
+
+    // 进入：从左侧 -0.5 进入并放大淡入（前 75%）。
+    final inT = ((t - 0.04) / 0.72).clamp(0.0, 1.0).toDouble();
+    final inPos = -0.5 + 0.5 * Curves.easeOutCubic.transform(inT);
+    final inScale = 0.25 + 0.75 * Curves.easeOut.transform(inT);
+    final inAlpha = (inT / 0.42).clamp(0.0, 1.0).toDouble();
+    // 中间：从 0 快速滑到 1（先快后慢，带轻微回弹）。
+    final mvPos = Curves.easeOutQuart.transform(t);
+    // 退出：前 19% 从 1 滑到 1.36 并缩小淡出。
+    final exT = (t / 0.19).clamp(0.0, 1.0).toDouble();
+    final exPos = 1 + 0.36 * Curves.easeOut.transform(exT);
+    final exScale = 1 - 0.75 * exT;
+    final exAlpha = 1 - exT;
+
+    drawTri(inPos, inScale, inAlpha);
+    drawTri(mvPos, 1.0, 1.0);
+    drawTri(exPos, exScale, exAlpha);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MeiloSkipPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.size != size;
 }
 
 /// 独立页面底部使用的悬浮迷你播放器（左右 20dp 边距）。
