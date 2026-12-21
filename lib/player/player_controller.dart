@@ -17,9 +17,13 @@ enum RepeatMode { off, all, one }
 class PlayerController extends ChangeNotifier {
   PlayerController(this.api) {
     _lastMixWithOtherApps = api.mixWithOtherApps;
+    final p = _newPlayer();
+    _player = p.player;
+    _equalizer = p.equalizer;
     api.addListener(_onApiChanged);
     _attachPlayer();
     unawaited(_initAudioSession());
+    _scheduleEqSync();
   }
 
   final NetEaseClient api;
@@ -30,10 +34,32 @@ class PlayerController extends ChangeNotifier {
   /// 关闭 just_audio 自带的「被其他应用打断就暂停」，改为在应用内按设置处理：
   /// 允许与其他应用同时播放时忽略焦点变化，否则被电话/其他媒体打断时暂停、
   /// 结束后恢复播放；耳机拔出始终暂停。
-  AudioPlayer _player = AudioPlayer(handleInterruptions: false);
+  late AudioPlayer _player;
+
+  /// 主播放器的系统均衡器（AndroidEqualizer 由设备提供频段，随播放器一起创建）。
+  AndroidEqualizer? _equalizer;
 
   /// 智能过渡时播放下一首的备用播放器（懒创建，平时不占资源）。
   AudioPlayer? _sparePlayer;
+
+  /// 备用播放器的均衡器；主备交换时一起交换，保证两首交叉淡化时 EQ 一致。
+  AndroidEqualizer? _spareEqualizer;
+
+  /// 均衡器同步代数：每次设置变化递增，旧任务在异步等待后发现过期就放弃。
+  int _eqToken = 0;
+
+  /// 是否已因均衡器加载失败而降级为普通播放器（只降级一次）。
+  bool _eqFallbackTried = false;
+
+  /// 创建一个带均衡器管道的播放器（just_audio 的 AudioEffect 不能跨播放器共用）。
+  ({AudioPlayer player, AndroidEqualizer equalizer}) _newPlayer() {
+    final eq = AndroidEqualizer();
+    final player = AudioPlayer(
+      handleInterruptions: false,
+      audioPipeline: AudioPipeline(androidAudioEffects: [eq]),
+    );
+    return (player: player, equalizer: eq);
+  }
 
   final List<StreamSubscription> _subs = [];
 
@@ -165,7 +191,67 @@ class PlayerController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// 把当前均衡器设置应用到主播放器与备用播放器。
+  ///
+  /// `AndroidEqualizer.parameters` 要等播放器首次激活（加载音源）后才完成，
+  /// 所以这里异步等待；等待期间若设置又变了，旧任务会在拿到参数后发现
+  /// token 过期直接放弃，由新任务应用最新增益。
+  void _scheduleEqSync() {
+    final token = ++_eqToken;
+    _applyEqTo(_equalizer, token);
+    final spare = _spareEqualizer;
+    if (spare != null) _applyEqTo(spare, token);
+  }
+
+  void _applyEqTo(AndroidEqualizer? eq, int token) {
+    if (eq == null) return;
+    unawaited(() async {
+      try {
+        await eq.setEnabled(api.eqEnabled);
+        final params = await eq.parameters;
+        if (token != _eqToken || params.bands.isEmpty) return;
+        final gains = _gainsForBands(
+          api.eqGains,
+          params.bands.map((b) => b.centerFrequency).toList(),
+        );
+        for (var i = 0; i < params.bands.length; i++) {
+          if (token != _eqToken) return;
+          final band = params.bands[i];
+          final g = gains[i]
+              .clamp(params.minDecibels, params.maxDecibels)
+              .toDouble();
+          await band.setGain(g);
+        }
+      } catch (_) {
+        // 设备不支持均衡器或平台调用失败时静默忽略，不影响播放。
+      }
+    }());
+  }
+
+  /// 把 5 个参考频段（[kEqBandFreqs]）的增益按对数频率插值到设备实际频段。
+  List<double> _gainsForBands(List<double> refGains, List<double> freqs) {
+    final out = <double>[];
+    for (final f in freqs) {
+      if (f <= kEqBandFreqs.first) {
+        out.add(refGains.first);
+      } else if (f >= kEqBandFreqs.last) {
+        out.add(refGains.last);
+      } else {
+        var i = 0;
+        while (i < kEqBandFreqs.length - 2 && f > kEqBandFreqs[i + 1]) {
+          i++;
+        }
+        final f0 = kEqBandFreqs[i];
+        final f1 = kEqBandFreqs[i + 1];
+        final t = (log(f / f0) / log(f1 / f0)).clamp(0.0, 1.0).toDouble();
+        out.add(refGains[i] + (refGains[i + 1] - refGains[i]) * t);
+      }
+    }
+    return out;
+  }
+
   void _onApiChanged() {
+    _scheduleEqSync();
     if (!api.smartTransition && (_crossfading || _xfadePreparing)) {
       _abortCrossfade();
     }
@@ -383,7 +469,13 @@ class PlayerController extends ChangeNotifier {
         600,
         _crossfadeMaxDuration.inMilliseconds,
       );
-      final xp = _sparePlayer ??= AudioPlayer(handleInterruptions: false);
+      if (_sparePlayer == null) {
+        final sp = _newPlayer();
+        _sparePlayer = sp.player;
+        _spareEqualizer = sp.equalizer;
+        _scheduleEqSync();
+      }
+      final xp = _sparePlayer!;
       await xp.stop();
       await xp.setAudioSource(
         AudioSource.uri(
@@ -469,12 +561,16 @@ class PlayerController extends ChangeNotifier {
     }
     _playerSubs.clear();
     final old = _player;
+    final oldEq = _equalizer;
+    final newEq = _spareEqualizer;
     _cancelFade();
     _setVol(old, 1);
     unawaited(old.stop().catchError((Object _) {}));
 
     _player = xp;
     _sparePlayer = old;
+    _equalizer = newEq;
+    _spareEqualizer = oldEq;
     _attachPlayer();
 
     _volume = 1;
@@ -650,11 +746,42 @@ class PlayerController extends ChangeNotifier {
       unawaited(_player.play());
     } catch (_) {
       if (token != _loadToken) return;
+      // 部分机型 / 老系统对系统均衡器（AndroidEqualizer）支持不完整，
+      // 带音效管道的播放器加载会直接失败。此时自动退回不带音效的普通
+      // 播放器重试一次，保证歌曲至少能正常播放（均衡器则不再生效）。
+      if (!_eqFallbackTried && _equalizer != null) {
+        _eqFallbackTried = true;
+        _switchToPlainPlayer();
+        return _loadCurrent();
+      }
       _pendingFadeInMs = null;
       loadingTrack = false;
       notifyListeners();
       _onPlaybackFailure(song, '《${song.name}》播放失败');
     }
+  }
+
+  /// 均衡器导致加载失败时的降级：改用不带 [AudioPipeline] 的普通播放器。
+  void _switchToPlainPlayer() {
+    for (final s in _playerSubs) {
+      s.cancel();
+    }
+    _playerSubs.clear();
+    final old = _player;
+    unawaited(old.stop().catchError((Object _) {}));
+    unawaited(old.dispose().catchError((Object _) {}));
+    _player = AudioPlayer(handleInterruptions: false);
+    _equalizer = null;
+    _eqToken++;
+    final spare = _sparePlayer;
+    if (spare != null) {
+      unawaited(spare.dispose().catchError((Object _) {}));
+      _sparePlayer = null;
+      _spareEqualizer = null;
+    }
+    _attachPlayer();
+    _volume = 1;
+    _setVol(_player, 1);
   }
 
   void _onPlaybackFailure(Song song, String message) {

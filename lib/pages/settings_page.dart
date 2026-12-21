@@ -6,6 +6,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
+import 'equalizer_page.dart';
 import 'login_sheet.dart';
 
 /// MeiloX 风格的设置页：分组卡片列表（账号 / 音源 / 关于）。
@@ -129,7 +130,10 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('退出登录', style: TextStyle(color: mAccent, fontWeight: FontWeight.w600)),
+            child: const Text(
+              '退出登录',
+              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -153,7 +157,9 @@ class _SettingsPageState extends State<SettingsPage> {
         builder: (context, _) {
           return CustomScrollView(
             controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             slivers: [
               MeiloXSliverHeader(
                 title: '设置',
@@ -176,7 +182,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _logout,
                                 child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 8,
+                                  ),
                                   child: Text(
                                     '退出登录',
                                     style: TextStyle(
@@ -196,7 +205,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _login,
                                 child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 8,
+                                  ),
                                   child: Text(
                                     '去登录',
                                     style: TextStyle(
@@ -219,7 +231,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             value: api.smartTransition,
                             onChanged: (v) async {
                               await _setSetting(smartTransition: v);
-                              if (mounted) showToast(context, v ? '已开启智能过渡' : '已关闭智能过渡');
+                              if (mounted)
+                                showToast(context, v ? '已开启智能过渡' : '已关闭智能过渡');
                             },
                           ),
                           const _InsetDivider(),
@@ -229,7 +242,11 @@ class _SettingsPageState extends State<SettingsPage> {
                             value: api.fadeEnabled,
                             onChanged: (v) async {
                               await _setSetting(fadeEnabled: v);
-                              if (mounted) showToast(context, v ? '已开启音乐淡入淡出' : '已关闭音乐淡入淡出');
+                              if (mounted)
+                                showToast(
+                                  context,
+                                  v ? '已开启音乐淡入淡出' : '已关闭音乐淡入淡出',
+                                );
                             },
                           ),
                           const _InsetDivider(),
@@ -240,21 +257,42 @@ class _SettingsPageState extends State<SettingsPage> {
                             onChanged: (v) async {
                               await _setSetting(mixWithOtherApps: v);
                               if (mounted) {
-                                showToast(context, v ? '已允许与其他应用同时播放' : '已关闭，其他应用发声时会自动暂停');
+                                showToast(
+                                  context,
+                                  v ? '已允许与其他应用同时播放' : '已关闭，其他应用发声时会自动暂停',
+                                );
                               }
                             },
                           ),
                           const _InsetDivider(),
                           _SettingValueRow(
                             title: 'WiFi 下默认音质',
-                            value: kQualityLabels[api.wifiQuality] ?? api.wifiQuality,
+                            value:
+                                kQualityLabels[api.wifiQuality] ??
+                                api.wifiQuality,
                             onTap: () => _pickQuality(wifi: true),
                           ),
                           const _InsetDivider(),
                           _SettingValueRow(
                             title: '使用流量时默认音质',
-                            value: kQualityLabels[api.cellularQuality] ?? api.cellularQuality,
+                            value:
+                                kQualityLabels[api.cellularQuality] ??
+                                api.cellularQuality,
                             onTap: () => _pickQuality(wifi: false),
+                          ),
+                          const _InsetDivider(),
+                          _SettingValueRow(
+                            title: '均衡器',
+                            value: !api.eqEnabled
+                                ? '已关闭'
+                                : (api.eqPreset == 'custom'
+                                      ? '自定义'
+                                      : eqPresetById(api.eqPreset).name),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const EqualizerPage(),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -269,16 +307,25 @@ class _SettingsPageState extends State<SettingsPage> {
                               children: [
                                 const Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         '备用解析音源',
-                                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText),
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: mText,
+                                        ),
                                       ),
                                       SizedBox(height: 3),
                                       Text(
                                         '官方接口拿不到地址时，用第三方服务兜底',
-                                        style: TextStyle(fontSize: 12.5, color: mText2, height: 1.35),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: mText2,
+                                          height: 1.35,
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -298,7 +345,11 @@ class _SettingsPageState extends State<SettingsPage> {
                               children: [
                                 const Text(
                                   '解析服务地址（Meting 协议，{id} 代表歌曲 ID）',
-                                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: mText2,
+                                    height: 1.4,
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
                                 Opacity(
@@ -306,14 +357,21 @@ class _SettingsPageState extends State<SettingsPage> {
                                   child: TextField(
                                     controller: _urlCtrl,
                                     enabled: _fallback,
-                                    style: const TextStyle(fontSize: 13.5, height: 1.4, color: mText),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                      color: mText,
+                                    ),
                                     autocorrect: false,
                                     keyboardType: TextInputType.url,
                                     decoration: InputDecoration(
                                       filled: true,
                                       fillColor: mFill,
                                       hintText: 'https://example.com/api?type=url&id={id}',
-                                      hintStyle: const TextStyle(color: mText3, fontSize: 13),
+                                      hintStyle: const TextStyle(
+                                        color: mText3,
+                                        fontSize: 13,
+                                      ),
                                       border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(10),
                                         borderSide: BorderSide.none,
@@ -324,7 +382,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                       ),
                                       focusedBorder: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(10),
-                                        borderSide: const BorderSide(color: mAccent, width: 1),
+                                        borderSide: const BorderSide(
+                                          color: mAccent,
+                                          width: 1,
+                                        ),
                                       ),
                                       disabledBorder: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(10),
@@ -341,7 +402,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                     const Expanded(
                                       child: Text(
                                         '默认使用 api.injahow.cn 的公共解析服务，也可以换成你自己搭建的地址。只影响官方拿不到地址的歌曲。',
-                                        style: TextStyle(fontSize: 12, color: mText2, height: 1.5),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: mText2,
+                                          height: 1.5,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -363,7 +428,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     _card(
                       child: Column(
                         children: [
-                          const _AboutRow('版本', '1.2.1 (22)'),
+                          const _AboutRow('版本', '1.2.2 (23)'),
                           const _InsetDivider(),
                           const _AboutRow('界面风格', 'MeiloX'),
                           const _InsetDivider(),
@@ -375,7 +440,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
                       child: Text(
                         '本应用为个人学习作品：主界面与播放页参考 MeiloX / Apple Music 风格，音乐数据与账号登录均来自网易云音乐官方网页接口，仅供交流学习使用，请支持正版音乐。',
-                        style: TextStyle(fontSize: 12, color: mText2, height: 1.55),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: mText2,
+                          height: 1.55,
+                        ),
                       ),
                     ),
                     SizedBox(height: 32 + MeiloX.bottomInset(context)),
@@ -390,28 +459,28 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _sectionLabel(String s) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-        child: Text(
-          s,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: mText2,
-            letterSpacing: 0.3,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+    child: Text(
+      s,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: mText2,
+        letterSpacing: 0.3,
+      ),
+    ),
+  );
 
   Widget _card({required Widget child}) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: mCard,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: child,
-        ),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: mCard,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    ),
+  );
 
   Widget _accountRow({
     String? avatar,
@@ -438,7 +507,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     height: 44,
                     color: mFill,
                     alignment: Alignment.center,
-                    child: Icon(icon ?? Icons.person_rounded, size: 24, color: mText2),
+                    child: Icon(
+                      icon ?? Icons.person_rounded,
+                      size: 24,
+                      color: mText2,
+                    ),
                   ),
           ),
           const SizedBox(width: 12),
@@ -450,10 +523,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: mText),
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: mText,
+                  ),
                 ),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(fontSize: 12.5, color: mText2)),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 12.5, color: mText2),
+                ),
               ],
             ),
           ),
@@ -489,7 +569,10 @@ class _AboutRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 15, color: mText)),
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 15, color: mText),
+            ),
           ),
           Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
         ],
@@ -497,7 +580,6 @@ class _AboutRow extends StatelessWidget {
     );
   }
 }
-
 
 class _SettingSwitch extends StatelessWidget {
   const _SettingSwitch({
@@ -524,12 +606,20 @@ class _SettingSwitch extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText),
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
+                    color: mText,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   desc,
-                  style: const TextStyle(fontSize: 12.5, color: mText2, height: 1.35),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: mText2,
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -542,7 +632,11 @@ class _SettingSwitch extends StatelessWidget {
 }
 
 class _SettingValueRow extends StatelessWidget {
-  const _SettingValueRow({required this.title, required this.value, required this.onTap});
+  const _SettingValueRow({
+    required this.title,
+    required this.value,
+    required this.onTap,
+  });
 
   final String title;
   final String value;
@@ -558,7 +652,14 @@ class _SettingValueRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText)),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w500,
+                  color: mText,
+                ),
+              ),
             ),
             Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
             const SizedBox(width: 4),
@@ -589,56 +690,74 @@ class _QualitySheet extends StatelessWidget {
         padding: const EdgeInsets.only(top: 8, bottom: 10),
         child: SingleChildScrollView(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: mText3,
-                borderRadius: BorderRadius.circular(999),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: mText3,
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                title,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: mText),
-              ),
-            ),
-            for (final level in kQualityLevels)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(level),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              kQualityLabels[level] ?? level,
-                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: mText),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              kQualityDescriptions[level] ?? '',
-                              style: const TextStyle(fontSize: 12, color: mText2),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (level == current)
-                        const Icon(Icons.check_rounded, size: 22, color: mAccent),
-                    ],
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: mText,
                   ),
                 ),
               ),
-          ],
-        ),
+              for (final level in kQualityLevels)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(level),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                kQualityLabels[level] ?? level,
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: mText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                kQualityDescriptions[level] ?? '',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: mText2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (level == current)
+                          const Icon(
+                            Icons.check_rounded,
+                            size: 22,
+                            color: mAccent,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
