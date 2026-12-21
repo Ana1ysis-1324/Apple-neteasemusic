@@ -37,6 +37,64 @@ class GlassStyles {
 ///
 /// 注意：必须位于 [GlassHost] 之下（见 `main.dart` 的 `MaterialApp.builder`），
 /// 由 host 统一捕获其下方的页面内容再交给着色器折射/模糊。
+/// 监听当前 Navigator 的「返回手势进行中」状态。
+///
+/// Android 预测返回 / 全面屏侧滑返回在手势期间会每帧对整页做缩放与位移；
+/// 如果此时玻璃表面仍参与 g1455 的背景捕获与片元着色器，就会和转场抢 GPU
+/// 导致掉帧。玻璃组件用它在手势期间降级为近似外观的静态半透明底色，
+/// 手势结束立即恢复真正的液态玻璃。
+class GlassGestureWatcher extends StatelessWidget {
+  const GlassGestureWatcher({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, bool gestureActive) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final navigator = Navigator.maybeOf(context);
+    if (navigator == null) return builder(context, false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: navigator.userGestureInProgressNotifier,
+      builder: (context, active, _) => builder(context, active),
+    );
+  }
+}
+
+/// 返回手势期间替代 [GlassSurface] 的静态底色：根据材质预设的白色染色强度
+/// 生成近似玻璃的半透明填充 + 细白描边。不采样背景、不跑着色器，尺寸行为与
+/// [GlassSurface] 一致（跟随 child）。
+class GlassFallback extends StatelessWidget {
+  const GlassFallback({
+    super.key,
+    required this.child,
+    this.borderRadius = BorderRadius.zero,
+    this.finish,
+    this.presence = 1,
+  });
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final GlassFinish? finish;
+  final double presence;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = presence.clamp(0.0, 1.0);
+    final tintAlpha = (finish ?? GlassStyles.clear).tint.a;
+    final alpha = ((0.52 + tintAlpha) * p).clamp(0.0, 1.0);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: alpha),
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.55 * p),
+          width: 0.6,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
@@ -68,21 +126,38 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return GlassGestureWatcher(
+      builder: (context, gesture) => _buildSurface(context, gesture),
+    );
+  }
+
+  Widget _buildSurface(BuildContext context, bool gesture) {
     // 被隐藏的页面（IndexedStack 非当前页）或被不透明路由完全盖住时，
     // TickerMode 会被关闭。此时把 presence 置 0：g1455 会把这个表面从
     // 背景捕获的图集里移除，既不做捕获也不绘制，避免「看不见的玻璃」拖慢
     // 当前页面的滚动与切换。
+    // 返回手势（预测返回 / 侧滑）期间同样不参与捕获，改用静态半透明底色。
     final active = TickerMode.of(context);
-    Widget surface = GlassSurface(
-      borderRadius: borderRadius,
-      finish: finish ?? GlassStyles.clear,
-      labelled: false,
-      presence: active ? presence : 0,
-      child: Padding(
-        padding: padding ?? EdgeInsets.zero,
-        child: child,
-      ),
+    final effectivePresence = active ? presence : 0.0;
+    final material = finish ?? GlassStyles.clear;
+    final inner = Padding(
+      padding: padding ?? EdgeInsets.zero,
+      child: child,
     );
+    Widget surface = (active && !gesture)
+        ? GlassSurface(
+            borderRadius: borderRadius,
+            finish: material,
+            labelled: false,
+            presence: effectivePresence,
+            child: inner,
+          )
+        : GlassFallback(
+            borderRadius: borderRadius,
+            finish: material,
+            presence: effectivePresence,
+            child: inner,
+          );
     if (width != null || height != null) {
       surface = SizedBox(width: width, height: height, child: surface);
     }

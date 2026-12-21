@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +7,7 @@ import '../models.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/cover_palette.dart';
 import '../widgets/meilox_ui.dart';
 import '../widgets/mini_player.dart';
 
@@ -28,9 +28,6 @@ class PlaylistPage extends StatefulWidget {
 }
 
 class _PlaylistPageState extends State<PlaylistPage> {
-  /// 缓存模糊滤镜实例：避免重建时生成新的 ImageFilter 导致整块背景重新模糊。
-  static final ImageFilter _headerBlur = ImageFilter.blur(sigmaX: 55, sigmaY: 55);
-
   PlaylistDetail? _detail;
   bool _loading = true;
   String? _error;
@@ -139,7 +136,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: mText),
                 ),
               ),
-              SliverToBoxAdapter(child: _header(context, pl, tracks, player)),
+              SliverToBoxAdapter(
+                child: RepaintBoundary(
+                  child: _header(context, pl, tracks, player),
+                ),
+              ),
               if (tracks.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
@@ -192,39 +193,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     return ClipRect(
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (pl.cover.isNotEmpty)
-                  ImageFiltered(
-                    imageFilter: _headerBlur,
-                    child: Transform.scale(
-                      scale: 1.25,
-                      child: NetImage(
-                        url: pl.cover,
-                        requestSize: 200,
-                        placeholderIconSize: 0,
-                      ),
-                    ),
-                  ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x99FFFFFF),
-                        Color(0xCFFFFFFF),
-                        Color(0xFFFFFFFF),
-                      ],
-                      stops: [0.0, 0.55, 1.0],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Positioned.fill(child: _HeaderBackdrop(cover: pl.cover)),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 6, 24, 14),
             child: Column(
@@ -345,6 +314,86 @@ class _PlaylistPageState extends State<PlaylistPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// 歌单头部背景：用封面主色的浅色调渐变，替代原来对封面做 sigma=55 的高斯模糊。
+///
+/// 全面屏侧滑 / 预测返回时整页会被逐帧缩放位移，`ImageFiltered` 的大半径模糊
+/// 每帧都要按新的变换重新栅格化，是返回手势卡顿的主要来源；换成两段纯色渐变后
+/// 没有任何模糊 pass，同时保留了专辑色调的氛围，观感更干净。
+class _HeaderBackdrop extends StatefulWidget {
+  const _HeaderBackdrop({required this.cover});
+
+  final String cover;
+
+  @override
+  State<_HeaderBackdrop> createState() => _HeaderBackdropState();
+}
+
+class _HeaderBackdropState extends State<_HeaderBackdrop> {
+  Color? _tone;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeaderBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover != widget.cover) _resolve();
+  }
+
+  void _resolve() {
+    final cover = widget.cover;
+    if (cover.isEmpty) {
+      _tone = null;
+      return;
+    }
+    final hit = CoverPalette.cached(cover);
+    if (hit != null) {
+      _tone = hit;
+      return;
+    }
+    _tone = null;
+    CoverPalette.colorOf(cover).then((color) {
+      if (!mounted || widget.cover != cover || color == null) return;
+      setState(() => _tone = color);
+    });
+  }
+
+  LinearGradient _gradient(Color? tone) {
+    if (tone == null) {
+      return const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFF2F2F6), Color(0xFFFAFAFD), Color(0xFFFFFFFF)],
+        stops: [0.0, 0.55, 1.0],
+      );
+    }
+    final hsl = HSLColor.fromColor(tone);
+    final hue = hsl.hue;
+    final sat = hsl.saturation.clamp(0.24, 0.58);
+    final top = HSLColor.fromAHSL(1, hue, sat, 0.85).toColor();
+    final mid = HSLColor.fromAHSL(1, hue, sat * 0.72, 0.945).toColor();
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [top, mid, Colors.white],
+      stops: const [0.0, 0.55, 1.0],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(gradient: _gradient(_tone)),
     );
   }
 }
