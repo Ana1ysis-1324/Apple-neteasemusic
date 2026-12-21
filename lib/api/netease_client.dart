@@ -942,25 +942,38 @@ class NetEaseClient extends ChangeNotifier {
     });
   }
 
+  /// 红心 / 取消红心歌曲。
+  ///
+  /// 网页端正确接口是 `/api/radio/like`（weapi，参数 `alg` / `trackId` /
+  /// `like` / `time`），此前误用了明文 `/api/song/like` 且参数为 `id`，
+  /// 服务端会返回「请求参数错误」。这里改为 weapi 为主，失败再走 eapi 的
+  /// `/api/song/like`（参数 `trackId` / `userid` / `like`）。
   Future<void> likeSong(int id, bool like) async {
     if (!isLoggedIn) throw const ApiException('请先登录');
-    final data = {
-      'id': id,
-      'like': like ? 'true' : 'false',
-      'timestamp': DateTime.now().millisecondsSinceEpoch,
-    };
-    Map<String, dynamic>? j;
+    String? errMsg;
     try {
-      j = await publicPost('/api/song/like', data);
+      final w = await weapiRequest('/api/radio/like', {
+        'alg': 'itembased',
+        'trackId': id,
+        'like': like,
+        'time': '3',
+      });
+      if (w['code'] == 200) return;
+      errMsg = (w['message'] ?? w['msg'])?.toString();
     } catch (_) {}
-    if (j == null || j['code'] != 200) {
+    final uid = _profile?.userId ?? 0;
+    if (uid > 0) {
       try {
-        final w = await weapiRequest('/weapi/song/like', data);
-        if (w['code'] == 200) j = w;
+        final e = await eapiRequest('/api/song/like', {
+          'trackId': id,
+          'userid': uid,
+          'like': like,
+        });
+        if (e['code'] == 200) return;
+        errMsg ??= (e['message'] ?? e['msg'])?.toString();
       } catch (_) {}
     }
-    if (j == null || j['code'] != 200)
-      throw ApiException((j?['message'] ?? '操作失败').toString());
+    throw ApiException(errMsg ?? '操作失败，请稍后重试');
   }
 
   /* ============================ 播放地址 ============================ */
