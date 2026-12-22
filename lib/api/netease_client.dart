@@ -635,37 +635,287 @@ class NetEaseClient extends ChangeNotifier {
 
   /* ============================ 业务接口 ============================ */
 
-  /// 首页聚合数据（客户端串行拉取，单项失败不影响整体）
+  /// 首页聚合数据（客户端并行发起，单项失败不影响整体）
   Future<HomeData> loadHome() async {
     final errors = <String>[];
-    List<Playlist> rec = [];
-    List<Song> ns = [];
-    List<Playlist> top = [];
-    List<Song> daily = [];
-    try {
-      rec = await recommendPlaylists(limit: 12);
-    } catch (e) {
-      errors.add(e is ApiException ? e.message : e.toString());
-    }
-    try {
-      ns = await newSongs(limit: 20);
-    } catch (e) {
-      errors.add(e is ApiException ? e.message : e.toString());
-    }
-    try {
-      top = (await toplist()).take(8).toList();
-    } catch (e) {
-      errors.add(e is ApiException ? e.message : e.toString());
-    }
-    if (isLoggedIn) {
+    Future<T> guard<T>(Future<T> Function() run, T fallback) async {
       try {
-        daily = await recommendSongs();
-      } catch (_) {}
+        return await run();
+      } catch (e) {
+        errors.add(e is ApiException ? e.message : e.toString());
+        return fallback;
+      }
     }
+
+    // 先把所有请求挂到内部串行队列上（并行等待），避免逐项等待拖慢首屏。
+    final userId = isLoggedIn;
+    final recF = guard(() => recommendPlaylists(limit: 12), <Playlist>[]);
+    final nsF = guard(() => newSongs(limit: 20), <Song>[]);
+    final topF = guard(() => toplist(), <Playlist>[]);
+    final dailyF = userId
+        ? guard(() => recommendSongs(), <Song>[])
+        : Future<List<Song>>.value(const <Song>[]);
+    final albumsF = guard(() => newAlbums(limit: 12), <Album>[]);
+    final artistsF = guard(() => topArtists(limit: 12), <ArtistSummary>[]);
+    final programsF = guard(() => recommendPrograms(limit: 12), <DjProgram>[]);
+    final dailyPlF = userId
+        ? guard(() => recommendDailyPlaylists(), <Playlist>[])
+        : Future<List<Playlist>>.value(const <Playlist>[]);
+
+    final rec = await recF;
+    final ns = await nsF;
+    final top = await topF;
+    final daily = await dailyF;
+    final albums = await albumsF;
+    final artists = await artistsF;
+    final programs = await programsF;
+    final dailyPl = await dailyPlF;
     if (rec.isEmpty && ns.isEmpty && top.isEmpty) {
       throw ApiException(errors.isNotEmpty ? errors.first : '加载失败，请稍后重试');
     }
-    return HomeData(recommend: rec, newSongs: ns, toplist: top, daily: daily);
+    return HomeData(
+      recommend: rec,
+      newSongs: ns,
+      toplist: top.take(8).toList(),
+      daily: daily,
+      albums: albums,
+      artists: artists,
+      programs: programs,
+      dailyPlaylists: dailyPl,
+    );
+  }
+
+  /// 发现页推荐流：分类为「全部」时返回混合推荐，其余分类返回该风格热门歌单。
+  Future<DiscoverFeed> loadDiscover({String category = '全部'}) async {
+    if (category != '全部') {
+      final playlists = await categoryPlaylists(category, limit: 18);
+      return DiscoverFeed(playlists: playlists);
+    }
+    final errors = <String>[];
+    Future<T> guard<T>(Future<T> Function() run, T fallback) async {
+      try {
+        return await run();
+      } catch (e) {
+        errors.add(e is ApiException ? e.message : e.toString());
+        return fallback;
+      }
+    }
+
+    final recF = guard(() => recommendPlaylists(limit: 12), <Playlist>[]);
+    final songsF = guard(() => recommendNewSongs(limit: 12), <Song>[]);
+    final albumsF = guard(() => newAlbums(limit: 12), <Album>[]);
+    final artistsF = guard(() => topArtists(limit: 12), <ArtistSummary>[]);
+    final programsF = guard(() => recommendPrograms(limit: 12), <DjProgram>[]);
+    final chartsF = guard(() => toplist(), <Playlist>[]);
+
+    final feed = DiscoverFeed(
+      playlists: await recF,
+      songs: await songsF,
+      albums: await albumsF,
+      artists: await artistsF,
+      programs: await programsF,
+      charts: (await chartsF).take(6).toList(),
+    );
+    if (feed.isEmpty) {
+      throw ApiException(errors.isNotEmpty ? errors.first : '加载失败，请稍后重试');
+    }
+    return feed;
+  }
+
+  /// 立即让首页 / 发现页相关的内存缓存失效（下拉刷新时使用）。
+  void clearDiscoveryCache() {
+    const prefixes = [
+      'rec:',
+      'new:',
+      'toplist',
+      'album:',
+      'artists:',
+      'artist:',
+      'programs:',
+      'cat:',
+      'dailypl',
+    ];
+    _mem.removeWhere((k, _) => prefixes.any((p) => k.startsWith(p)));
+  }
+
+  /// 新碟上架（`area`：ALL / ZH / EA / KR / JP）。
+  Future<List<Album>> newAlbums({
+    int limit = 12,
+    int offset = 0,
+    String area = 'ALL',
+  }) {
+    return _memo(
+      'album:new:$area:$offset:$limit',
+      const Duration(minutes: 10),
+      () async {
+        final j = await smartGet('/api/discovery/newAlbum', {
+          'limit': limit,
+          'offset': offset,
+          'area': area,
+        }, (x) => x['albums'] is List);
+        final raw = j['albums'];
+        if (raw is! List) return <Album>[];
+        return raw
+            .whereType<Map>()
+            .map((e) => Album.fromJson(Map<String, dynamic>.from(e)))
+            .where((a) => a.id > 0)
+            .take(limit)
+            .toList();
+      },
+    );
+  }
+
+  /// 热门歌手（歌手列表按热度返回）。
+  Future<List<ArtistSummary>> topArtists({int limit = 12}) {
+    return _memo('artists:top:$limit', const Duration(minutes: 30), () async {
+      final j = await smartGet('/api/artist/list', {
+        'limit': limit,
+        'type': 1,
+        'area': -1,
+        'initial': -1,
+        'offset': 0,
+      }, (x) => x['artists'] is List);
+      final raw = j['artists'];
+      if (raw is! List) return <ArtistSummary>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => ArtistSummary.fromJson(Map<String, dynamic>.from(e)))
+          .where((a) => a.id > 0)
+          .take(limit)
+          .toList();
+    });
+  }
+
+  /// 歌手详情 + 热门歌曲（50 首）。
+  Future<ArtistDetail> artistDetail(int id) {
+    return _memo('artist:$id', const Duration(minutes: 30), () async {
+      final j = await smartGet(
+        '/api/v1/artist/$id',
+        {},
+        (x) => x['artist'] is Map,
+      );
+      if (j['artist'] is! Map) {
+        throw ApiException((j['message'] ?? '歌手不存在').toString());
+      }
+      final artist = ArtistSummary.fromJson(
+        Map<String, dynamic>.from(j['artist'] as Map),
+      );
+      final songs = <Song>[
+        if (j['hotSongs'] is List)
+          ...(j['hotSongs'] as List)
+              .whereType<Map>()
+              .map((e) => Song.fromJson(Map<String, dynamic>.from(e)))
+              .where((s) => s.id > 0),
+      ];
+      return ArtistDetail(artist: artist, hotSongs: songs);
+    });
+  }
+
+  /// 歌手专辑（热门专辑）。
+  Future<List<Album>> artistAlbums(int id, {int limit = 12}) {
+    return _memo(
+      'artist:albums:$id:$limit',
+      const Duration(minutes: 30),
+      () async {
+        final j = await smartGet('/api/artist/albums/$id', {
+          'limit': limit,
+          'offset': 0,
+        }, (x) => x['hotAlbums'] is List);
+        final raw = j['hotAlbums'];
+        if (raw is! List) return <Album>[];
+        return raw
+            .whereType<Map>()
+            .map((e) => Album.fromJson(Map<String, dynamic>.from(e)))
+            .where((a) => a.id > 0)
+            .take(limit)
+            .toList();
+      },
+    );
+  }
+
+  /// 推荐新音乐（`/api/personalized/newsong`）。
+  Future<List<Song>> recommendNewSongs({int limit = 12}) {
+    return _memo('rec:newsong:$limit', const Duration(minutes: 5), () async {
+      final j = await smartGet('/api/personalized/newsong', {
+        'limit': limit,
+        'areaId': 0,
+      }, (x) => x['result'] is List);
+      final raw = j['result'];
+      if (raw is! List) return <Song>[];
+      final songs = <Song>[];
+      for (final item in raw.whereType<Map>()) {
+        final songRaw = item['song'];
+        if (songRaw is! Map) continue;
+        var song = Song.fromJson(Map<String, dynamic>.from(songRaw));
+        if (song.id <= 0) continue;
+        if (song.cover.isEmpty) {
+          final cover = fixPic((item['picUrl'] ?? '').toString());
+          if (cover.isNotEmpty) {
+            song = song.withAlbum(
+              AlbumRef(id: song.album.id, name: song.album.name, picUrl: cover),
+            );
+          }
+        }
+        songs.add(song);
+        if (songs.length >= limit) break;
+      }
+      return songs;
+    });
+  }
+
+  /// 推荐播客 / 电台节目（`/api/personalized/djprogram`）。
+  Future<List<DjProgram>> recommendPrograms({int limit = 12}) {
+    return _memo('programs:$limit', const Duration(minutes: 5), () async {
+      final j = await smartGet('/api/personalized/djprogram', {
+        'limit': limit,
+      }, (x) => x['result'] is List);
+      final raw = j['result'];
+      if (raw is! List) return <DjProgram>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => DjProgram.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => p.id > 0 && p.song.id > 0)
+          .take(limit)
+          .toList();
+    });
+  }
+
+  /// 每日推荐歌单（需登录；未登录或接口受限时返回空列表）。
+  Future<List<Playlist>> recommendDailyPlaylists() {
+    if (!isLoggedIn) return Future.value(const <Playlist>[]);
+    return _memo('dailypl', const Duration(minutes: 10), () async {
+      final j = await weapiRequest('/api/v1/discovery/recommend/resource', {
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      });
+      final raw = j['recommend'];
+      if (raw is! List) return <Playlist>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => Playlist.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => p.id > 0)
+          .toList();
+    });
+  }
+
+  /// 按风格分类获取热门歌单（`/api/playlist/list`，明文受限时自动回退 eapi）。
+  Future<List<Playlist>> categoryPlaylists(String category, {int limit = 18}) {
+    return _memo('cat:$category:$limit', const Duration(minutes: 5), () async {
+      final j = await smartGet('/api/playlist/list', {
+        'cat': category,
+        'limit': limit,
+        'offset': 0,
+        'total': true,
+        'order': 'hot',
+      }, (x) => x['playlists'] is List && (x['playlists'] as List).isNotEmpty);
+      final raw = j['playlists'];
+      if (raw is! List) return <Playlist>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => Playlist.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => p.id > 0)
+          .take(limit)
+          .toList();
+    });
   }
 
   Future<SearchSongsResult> searchSongs(
@@ -945,6 +1195,9 @@ class NetEaseClient extends ChangeNotifier {
         artistName: a['artist'] is Map
             ? (a['artist']['name'] ?? '').toString()
             : '',
+        artistId: a['artist'] is Map
+            ? (a['artist']['id'] as num?)?.toInt() ?? 0
+            : 0,
         songs: <Song>[
           if (j['songs'] is List)
             ...(j['songs'] as List)

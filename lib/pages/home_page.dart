@@ -10,6 +10,9 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
+import '../widgets/recommend_cards.dart';
+import 'album_page.dart';
+import 'artist_page.dart';
 import 'login_sheet.dart';
 import 'playlist_page.dart';
 import 'settings_page.dart';
@@ -65,9 +68,10 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     final api = _api;
     if (api == null || !mounted) return;
+    if (force) api.clearDiscoveryCache();
     if (_data == null) {
       setState(() {
         _loading = true;
@@ -187,6 +191,24 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute(
         builder: (_) =>
             PlaylistPage(id: p.id, initialName: p.name, initialCover: p.cover),
+      ),
+    );
+  }
+
+  void _openAlbum(BuildContext context, Album a) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            AlbumPage(id: a.id, initialName: a.name, initialCover: a.cover),
+      ),
+    );
+  }
+
+  void _openArtist(BuildContext context, ArtistSummary a) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            ArtistPage(id: a.id, initialName: a.name, initialAvatar: a.avatar),
       ),
     );
   }
@@ -324,10 +346,12 @@ class _HomePageState extends State<HomePage> {
     final cardW = wide ? 172.0 : 146.0;
     final listH = wide ? 256.0 : 230.0;
     final dailySongs = d.daily;
-    final recSongs = d.newSongs.isNotEmpty ? d.newSongs : dailySongs;
+    // 登录后优先展示每日推荐（更贴合个人口味）；未登录回退到新歌速递。
+    final recSongs = dailySongs.isNotEmpty ? dailySongs : d.newSongs;
     final seed = recSongs.isNotEmpty
         ? recSongs.first.name
         : (d.recommend.isNotEmpty ? d.recommend.first.name : '你的口味');
+    final recTitle = dailySongs.isNotEmpty ? '根据「$seed」为你推荐' : '新歌速递';
     final dailyCover = dailySongs.isNotEmpty
         ? dailySongs.first.cover
         : (d.recommend.isNotEmpty ? d.recommend.first.cover : '');
@@ -342,7 +366,7 @@ class _HomePageState extends State<HomePage> {
       body: RefreshIndicator(
         color: mAccent,
         backgroundColor: mBg,
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(
@@ -366,14 +390,28 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(22, 18, 22, 0),
-                    child: Text(
-                      _greeting(),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                        color: mText,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _greeting(),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: mText,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${_todayText()} · 为你准备了新的推荐',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: mText2,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 26),
@@ -411,20 +449,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   if (recSongs.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: Text(
-                        '根据「$seed」为你推荐',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          height: 1.25,
-                          color: mText,
-                        ),
-                      ),
-                    ),
+                    const SizedBox(height: 16),
+                    RecommendSectionTitle(title: recTitle),
                     _ThreeColumnSongList(
                       songs: recSongs,
                       onTap: (i) =>
@@ -433,21 +459,32 @@ class _HomePageState extends State<HomePage> {
                       onMore: (i) => _showSongSheet(context, recSongs, i),
                     ),
                   ],
-                  if (d.recommend.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: Text(
-                        '推荐歌单',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          height: 1.25,
-                          color: mText,
+                  if (dailySongs.isNotEmpty && d.newSongs.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(
+                      title: '新歌速递',
+                      subtitle: '刚刚发布的新鲜好歌',
+                    ),
+                    SizedBox(
+                      height: 186,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: d.newSongs.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => RecommendSongCard(
+                          song: d.newSongs[i],
+                          onTap: () =>
+                              AppScope.of(context).player
+                                  .playQueue(d.newSongs, start: i),
                         ),
                       ),
                     ),
+                  ],
+                  if (d.recommend.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(title: '推荐歌单'),
                     SizedBox(
                       height: listH,
                       child: ListView.separated(
@@ -466,21 +503,96 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ],
-                  if (d.toplist.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: Text(
-                        '排行榜',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
-                          height: 1.25,
-                          color: mText,
+                  if (d.dailyPlaylists.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(
+                      title: '每日歌单',
+                      subtitle: '根据你的口味每天更新',
+                    ),
+                    SizedBox(
+                      height: listH,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: d.dailyPlaylists.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => SizedBox(
+                          width: cardW,
+                          child: PlaylistCard(
+                            playlist: d.dailyPlaylists[i],
+                            onTap: () =>
+                                _openPlaylist(context, d.dailyPlaylists[i]),
+                          ),
                         ),
                       ),
                     ),
+                  ],
+                  if (d.albums.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(
+                      title: '新碟上架',
+                      subtitle: '最近发布的新专辑',
+                    ),
+                    SizedBox(
+                      height: 198,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: d.albums.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => RecommendAlbumCard(
+                          album: d.albums[i],
+                          onTap: () => _openAlbum(context, d.albums[i]),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (d.artists.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(title: '热门歌手'),
+                    SizedBox(
+                      height: 108,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: d.artists.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (context, i) => RecommendArtistCircle(
+                          artist: d.artists[i],
+                          onTap: () => _openArtist(context, d.artists[i]),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (d.programs.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(
+                      title: '推荐播客',
+                      subtitle: '换个方式听点有意思的',
+                    ),
+                    SizedBox(
+                      height: 218,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: d.programs.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) => RecommendProgramCard(
+                          program: d.programs[i],
+                          onTap: () =>
+                              AppScope.of(context).player
+                                  .playQueue([d.programs[i].song]),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (d.toplist.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const RecommendSectionTitle(title: '排行榜'),
                     SizedBox(
                       height: listH,
                       child: ListView.separated(

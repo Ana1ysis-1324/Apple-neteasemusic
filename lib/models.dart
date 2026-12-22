@@ -21,8 +21,10 @@ class Artist {
   final int id;
   final String name;
   const Artist({required this.id, required this.name});
-  factory Artist.fromJson(Map<String, dynamic> j) =>
-      Artist(id: (j['id'] as num?)?.toInt() ?? 0, name: (j['name'] ?? '').toString());
+  factory Artist.fromJson(Map<String, dynamic> j) => Artist(
+    id: (j['id'] as num?)?.toInt() ?? 0,
+    name: (j['name'] ?? '').toString(),
+  );
 }
 
 class AlbumRef {
@@ -31,10 +33,10 @@ class AlbumRef {
   final String picUrl;
   const AlbumRef({required this.id, required this.name, required this.picUrl});
   factory AlbumRef.fromJson(Map<String, dynamic> j) => AlbumRef(
-        id: (j['id'] as num?)?.toInt() ?? 0,
-        name: (j['name'] ?? '').toString(),
-        picUrl: fixPic((j['picUrl'] ?? j['blurPicUrl'] ?? '').toString()),
-      );
+    id: (j['id'] as num?)?.toInt() ?? 0,
+    name: (j['name'] ?? '').toString(),
+    picUrl: fixPic((j['picUrl'] ?? j['blurPicUrl'] ?? '').toString()),
+  );
 }
 
 class Song {
@@ -65,16 +67,16 @@ class Song {
   String coverAt(int size) => sizedPic(album.picUrl, size);
 
   Song withAlbum(AlbumRef a) => Song(
-        id: id,
-        name: name,
-        subtitle: subtitle,
-        artists: artists,
-        artistsText: artistsText,
-        album: a,
-        duration: duration,
-        fee: fee,
-        mv: mv,
-      );
+    id: id,
+    name: name,
+    subtitle: subtitle,
+    artists: artists,
+    artistsText: artistsText,
+    album: a,
+    duration: duration,
+    fee: fee,
+    mv: mv,
+  );
 
   factory Song.fromJson(Map<String, dynamic> s) {
     final artistsRaw = (s['ar'] ?? s['artists'] ?? const []) as List;
@@ -83,10 +85,19 @@ class Song {
         .map((a) => Artist.fromJson(Map<String, dynamic>.from(a)))
         .toList();
     final albumRaw = s['al'] ?? s['album'] ?? s['albumData'] ?? const {};
-    final album = albumRaw is Map ? AlbumRef.fromJson(Map<String, dynamic>.from(albumRaw)) : const AlbumRef(id: 0, name: '', picUrl: '');
-    final aliasesRaw = s['alia'] ?? s['alias'] ?? (s['additionalTitle'] != null ? [s['additionalTitle']] : const []);
-    final aliases = aliasesRaw is List ? aliasesRaw.whereType<Object>().map((e) => e.toString()).toList() : const <String>[];
-    final artistsText = artists.isEmpty ? '未知歌手' : artists.map((a) => a.name).join(' / ');
+    final album = albumRaw is Map
+        ? AlbumRef.fromJson(Map<String, dynamic>.from(albumRaw))
+        : const AlbumRef(id: 0, name: '', picUrl: '');
+    final aliasesRaw =
+        s['alia'] ??
+        s['alias'] ??
+        (s['additionalTitle'] != null ? [s['additionalTitle']] : const []);
+    final aliases = aliasesRaw is List
+        ? aliasesRaw.whereType<Object>().map((e) => e.toString()).toList()
+        : const <String>[];
+    final artistsText = artists.isEmpty
+        ? '未知歌手'
+        : artists.map((a) => a.name).join(' / ');
     return Song(
       id: (s['id'] as num?)?.toInt() ?? 0,
       name: (s['name'] ?? '').toString(),
@@ -101,16 +112,16 @@ class Song {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'subtitle': subtitle,
-        'artists': artists.map((a) => {'id': a.id, 'name': a.name}).toList(),
-        'artistsText': artistsText,
-        'album': {'id': album.id, 'name': album.name, 'picUrl': album.picUrl},
-        'duration': duration,
-        'fee': fee,
-        'mv': mv,
-      };
+    'id': id,
+    'name': name,
+    'subtitle': subtitle,
+    'artists': artists.map((a) => {'id': a.id, 'name': a.name}).toList(),
+    'artistsText': artistsText,
+    'album': {'id': album.id, 'name': album.name, 'picUrl': album.picUrl},
+    'duration': duration,
+    'fee': fee,
+    'mv': mv,
+  };
 }
 
 class Playlist {
@@ -163,25 +174,36 @@ class Playlist {
 
   factory Playlist.fromJson(Map<String, dynamic> p, {bool isChart = false}) {
     final creator = p['creator'];
-    Map<String, dynamic>? c = creator is Map ? Map<String, dynamic>.from(creator) : null;
-    final coverRaw = (p['coverImgUrl'] ?? p['picUrl'] ?? p['coverUrl'] ?? '').toString();
+    Map<String, dynamic>? c = creator is Map
+        ? Map<String, dynamic>.from(creator)
+        : null;
+    final coverRaw = (p['coverImgUrl'] ?? p['picUrl'] ?? p['coverUrl'] ?? '')
+        .toString();
     final tagsRaw = p['tags'];
     return Playlist(
       id: (p['id'] as num?)?.toInt() ?? 0,
       name: (p['name'] ?? '').toString(),
       cover: fixPic(coverRaw),
-      playCount: ((p['playCount'] ?? p['playcount'] ?? p['playedNum'] ?? 0) as num?)?.toInt() ?? 0,
-      trackCount: ((p['trackCount'] ?? p['trackNumber'] ?? 0) as num?)?.toInt() ?? 0,
+      playCount:
+          ((p['playCount'] ?? p['playcount'] ?? p['playedNum'] ?? 0) as num?)
+              ?.toInt() ??
+          0,
+      trackCount:
+          ((p['trackCount'] ?? p['trackNumber'] ?? 0) as num?)?.toInt() ?? 0,
       description: (p['description'] ?? p['copywriter'] ?? '').toString(),
       creatorId: c != null ? (c['userId'] as num?)?.toInt() ?? 0 : 0,
       creatorName: c != null ? (c['nickname'] ?? '').toString() : '',
       creatorAvatar: c != null ? fixPic((c['avatarUrl'] ?? '').toString()) : '',
       updateTime: (p['updateTime'] as num?)?.toInt() ?? 0,
       updateFrequency: (p['updateFrequency'] ?? '').toString(),
-      tags: tagsRaw is List ? tagsRaw.map((e) => e.toString()).toList() : const [],
+      tags: tagsRaw is List
+          ? tagsRaw.map((e) => e.toString()).toList()
+          : const [],
       isChart: isChart,
       ownerId: c != null
-          ? (c['userId'] as num?)?.toInt() ?? (p['userId'] as num?)?.toInt() ?? 0
+          ? (c['userId'] as num?)?.toInt() ??
+                (p['userId'] as num?)?.toInt() ??
+                0
           : (p['userId'] as num?)?.toInt() ?? 0,
       subscribed: p['subscribed'] == true,
       specialType: (p['specialType'] as num?)?.toInt() ?? 0,
@@ -198,25 +220,24 @@ class Playlist {
     int? ownerId,
     bool? subscribed,
     int? specialType,
-  }) =>
-      Playlist(
-        id: id,
-        name: name,
-        cover: cover,
-        playCount: playCount,
-        trackCount: trackCount ?? this.trackCount,
-        description: description,
-        creatorId: creatorId ?? this.creatorId,
-        creatorName: creatorName ?? this.creatorName,
-        creatorAvatar: creatorAvatar ?? this.creatorAvatar,
-        updateTime: updateTime,
-        updateFrequency: updateFrequency ?? this.updateFrequency,
-        tags: tags ?? this.tags,
-        isChart: isChart,
-        ownerId: ownerId ?? this.ownerId,
-        subscribed: subscribed ?? this.subscribed,
-        specialType: specialType ?? this.specialType,
-      );
+  }) => Playlist(
+    id: id,
+    name: name,
+    cover: cover,
+    playCount: playCount,
+    trackCount: trackCount ?? this.trackCount,
+    description: description,
+    creatorId: creatorId ?? this.creatorId,
+    creatorName: creatorName ?? this.creatorName,
+    creatorAvatar: creatorAvatar ?? this.creatorAvatar,
+    updateTime: updateTime,
+    updateFrequency: updateFrequency ?? this.updateFrequency,
+    tags: tags ?? this.tags,
+    isChart: isChart,
+    ownerId: ownerId ?? this.ownerId,
+    subscribed: subscribed ?? this.subscribed,
+    specialType: specialType ?? this.specialType,
+  );
 }
 
 class Profile {
@@ -225,21 +246,26 @@ class Profile {
   final String avatarUrl;
   final int vipType;
 
-  const Profile({required this.userId, required this.nickname, required this.avatarUrl, this.vipType = 0});
+  const Profile({
+    required this.userId,
+    required this.nickname,
+    required this.avatarUrl,
+    this.vipType = 0,
+  });
 
   Map<String, dynamic> toJson() => {
-        'userId': userId,
-        'nickname': nickname,
-        'avatarUrl': avatarUrl,
-        'vipType': vipType,
-      };
+    'userId': userId,
+    'nickname': nickname,
+    'avatarUrl': avatarUrl,
+    'vipType': vipType,
+  };
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
-        userId: (j['userId'] as num?)?.toInt() ?? 0,
-        nickname: (j['nickname'] ?? '').toString(),
-        avatarUrl: fixPic((j['avatarUrl'] ?? '').toString()),
-        vipType: (j['vipType'] as num?)?.toInt() ?? 0,
-      );
+    userId: (j['userId'] as num?)?.toInt() ?? 0,
+    nickname: (j['nickname'] ?? '').toString(),
+    avatarUrl: fixPic((j['avatarUrl'] ?? '').toString()),
+    vipType: (j['vipType'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class PlaylistDetail {
@@ -255,6 +281,7 @@ class AlbumDetail {
   final int publishTime;
   final String description;
   final String artistName;
+  final int artistId;
   final List<Song> songs;
   const AlbumDetail({
     required this.id,
@@ -263,8 +290,194 @@ class AlbumDetail {
     required this.publishTime,
     required this.description,
     required this.artistName,
+    this.artistId = 0,
     required this.songs,
   });
+}
+
+/// 专辑（用于「新碟上架」等列表卡片）。
+class Album {
+  final int id;
+  final String name;
+  final String cover;
+  final int artistId;
+  final String artistName;
+  final int publishTime;
+  final int size;
+  final String type;
+  final String company;
+
+  const Album({
+    required this.id,
+    required this.name,
+    required this.cover,
+    this.artistId = 0,
+    this.artistName = '',
+    this.publishTime = 0,
+    this.size = 0,
+    this.type = '',
+    this.company = '',
+  });
+
+  factory Album.fromJson(Map<String, dynamic> j) {
+    final artist = j['artist'];
+    final artists = j['artists'];
+    var artistId = 0;
+    var artistName = '';
+    if (artist is Map && (artist['id'] as num?)?.toInt() != 0) {
+      artistId = (artist['id'] as num?)?.toInt() ?? 0;
+      artistName = (artist['name'] ?? '').toString();
+    } else if (artists is List) {
+      final list = artists.whereType<Map>().toList();
+      if (list.isNotEmpty) {
+        final first = list.first;
+        artistId = (first['id'] as num?)?.toInt() ?? 0;
+        artistName = (first['name'] ?? '').toString();
+      }
+    }
+    return Album(
+      id: (j['id'] as num?)?.toInt() ?? 0,
+      name: (j['name'] ?? '').toString(),
+      cover: fixPic((j['picUrl'] ?? j['blurPicUrl'] ?? '').toString()),
+      artistId: artistId,
+      artistName: artistName,
+      publishTime: (j['publishTime'] as num?)?.toInt() ?? 0,
+      size: (j['size'] as num?)?.toInt() ?? 0,
+      type: (j['type'] ?? '').toString(),
+      company: (j['company'] ?? '').toString(),
+    );
+  }
+}
+
+/// 歌手摘要（用于「热门歌手」横滑与歌手页头部）。
+class ArtistSummary {
+  final int id;
+  final String name;
+  final String avatar;
+  final List<String> alias;
+  final int musicSize;
+  final int albumSize;
+  final String briefDesc;
+
+  const ArtistSummary({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.alias = const [],
+    this.musicSize = 0,
+    this.albumSize = 0,
+    this.briefDesc = '',
+  });
+
+  String get aliasText => alias.where((e) => e.isNotEmpty).join(' / ');
+
+  factory ArtistSummary.fromJson(Map<String, dynamic> j) => ArtistSummary(
+    id: (j['id'] as num?)?.toInt() ?? 0,
+    name: (j['name'] ?? '').toString(),
+    avatar: fixPic(
+      (j['picUrl'] ?? j['img1v1Url'] ?? j['cover'] ?? '').toString(),
+    ),
+    alias: j['alias'] is List
+        ? (j['alias'] as List).map((e) => e.toString()).toList()
+        : const [],
+    musicSize: (j['musicSize'] as num?)?.toInt() ?? 0,
+    albumSize: (j['albumSize'] as num?)?.toInt() ?? 0,
+    briefDesc: (j['briefDesc'] ?? '').toString(),
+  );
+}
+
+/// 歌手详情：基础信息 + 热门歌曲（50 首）。
+class ArtistDetail {
+  final ArtistSummary artist;
+  final List<Song> hotSongs;
+  const ArtistDetail({required this.artist, required this.hotSongs});
+}
+
+/// 电台节目 / 播客（「推荐播客」卡片）。[song] 为主音频，可直接入队播放。
+class DjProgram {
+  final int id;
+  final String name;
+  final String cover;
+  final String djName;
+  final Song song;
+  final int listenerCount;
+  final int duration;
+
+  const DjProgram({
+    required this.id,
+    required this.name,
+    required this.cover,
+    required this.djName,
+    required this.song,
+    this.listenerCount = 0,
+    this.duration = 0,
+  });
+
+  factory DjProgram.fromJson(Map<String, dynamic> j) {
+    final program = j['program'] is Map
+        ? Map<String, dynamic>.from(j['program'] as Map)
+        : <String, dynamic>{};
+    final mainSong = program['mainSong'] is Map
+        ? Map<String, dynamic>.from(program['mainSong'] as Map)
+        : <String, dynamic>{};
+    final topCover = fixPic(
+      (j['picUrl'] ?? program['coverUrl'] ?? '').toString(),
+    );
+    var song = Song.fromJson(mainSong);
+    if (song.cover.isEmpty && topCover.isNotEmpty) {
+      song = song.withAlbum(
+        AlbumRef(id: song.album.id, name: song.album.name, picUrl: topCover),
+      );
+    }
+    final dj = program['dj'];
+    final djName = dj is Map
+        ? (dj['nickname'] ?? '').toString()
+        : (song.artistsText == '未知歌手' ? '' : song.artistsText);
+    final topId = (j['id'] as num?)?.toInt() ?? 0;
+    final progId = (program['id'] as num?)?.toInt() ?? 0;
+    return DjProgram(
+      id: progId != 0 ? progId : topId,
+      name: (j['name'] ?? program['name'] ?? song.name).toString(),
+      cover: topCover.isNotEmpty ? topCover : song.cover,
+      djName: djName,
+      song: song,
+      listenerCount:
+          ((program['adjustedPlayCount'] ??
+                      program['listenerCount'] ??
+                      program['playCount'] ??
+                      0)
+                  as num?)
+              ?.toInt() ??
+          0,
+      duration: (program['duration'] as num?)?.toInt() ?? song.duration,
+    );
+  }
+}
+
+/// 发现页推荐流数据：按分类聚合（「全部」为混合推荐，其余分类仅歌单）。
+class DiscoverFeed {
+  final List<Playlist> playlists;
+  final List<Song> songs;
+  final List<Album> albums;
+  final List<ArtistSummary> artists;
+  final List<DjProgram> programs;
+  final List<Playlist> charts;
+  const DiscoverFeed({
+    this.playlists = const [],
+    this.songs = const [],
+    this.albums = const [],
+    this.artists = const [],
+    this.programs = const [],
+    this.charts = const [],
+  });
+
+  bool get isEmpty =>
+      playlists.isEmpty &&
+      songs.isEmpty &&
+      albums.isEmpty &&
+      artists.isEmpty &&
+      programs.isEmpty &&
+      charts.isEmpty;
 }
 
 class LyricData {
@@ -279,7 +492,13 @@ class SongUrlInfo {
   final int br;
   final int detailCode;
   final bool trial;
-  const SongUrlInfo({this.url, this.level = '', this.br = 0, this.detailCode = 0, this.trial = false});
+  const SongUrlInfo({
+    this.url,
+    this.level = '',
+    this.br = 0,
+    this.detailCode = 0,
+    this.trial = false,
+  });
 }
 
 class SearchSongsResult {
@@ -299,7 +518,12 @@ class TrackSource {
   final String source; // netease | fallback
   final bool trial;
   final String level;
-  const TrackSource({required this.url, required this.source, this.trial = false, this.level = ''});
+  const TrackSource({
+    required this.url,
+    required this.source,
+    this.trial = false,
+    this.level = '',
+  });
 }
 
 class HomeData {
@@ -307,7 +531,20 @@ class HomeData {
   final List<Song> newSongs;
   final List<Playlist> toplist;
   final List<Song> daily;
-  const HomeData({required this.recommend, required this.newSongs, required this.toplist, required this.daily});
+  final List<Album> albums;
+  final List<ArtistSummary> artists;
+  final List<DjProgram> programs;
+  final List<Playlist> dailyPlaylists;
+  const HomeData({
+    required this.recommend,
+    required this.newSongs,
+    required this.toplist,
+    required this.daily,
+    this.albums = const [],
+    this.artists = const [],
+    this.programs = const [],
+    this.dailyPlaylists = const [],
+  });
 }
 
 class ApiException implements Exception {
