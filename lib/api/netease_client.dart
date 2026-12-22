@@ -1291,6 +1291,41 @@ class NetEaseClient extends ChangeNotifier {
     throw ApiException(errMsg ?? '操作失败，请稍后重试');
   }
 
+  /// 把一首歌添加到「我创建的歌单」。
+  ///
+  /// 网页端接口为 `/weapi/playlist/manipulate/tracks`（`op=add`，`pid` 歌单 ID，
+  /// `trackIds` 为 JSON 数组字符串）。
+  Future<void> addSongToPlaylist(int playlistId, int songId) async {
+    if (!isLoggedIn) throw const ApiException('请先登录');
+    if (playlistId <= 0) throw const ApiException('歌单不存在');
+    String? errMsg;
+    try {
+      final w = await weapiRequest('/weapi/playlist/manipulate/tracks', {
+        'op': 'add',
+        'pid': playlistId,
+        'trackIds': '[$songId]',
+        'immediate': 'true',
+      });
+      final body = w['body'] is Map ? w['body'] as Map : w;
+      if (w['status'] == 200 || body['code'] == 200 || w['code'] == 200) {
+        // 歌单详情与用户歌单缓存里的曲目列表已过期，清掉让下次进入重新拉取。
+        _mem.removeWhere(
+          (k, _) =>
+              k == 'playlist:$playlistId' ||
+              k.startsWith('userpl:') ||
+              k == 'pl:created' ||
+              k == 'pl:collected',
+        );
+        notifyListeners();
+        return;
+      }
+      errMsg = (body['message'] ?? body['msg'] ?? w['message'])?.toString();
+    } catch (e) {
+      errMsg = e is ApiException ? e.message : null;
+    }
+    throw ApiException(errMsg ?? '添加到歌单失败，请稍后重试');
+  }
+
   /* ============================ 播放地址 ============================ */
 
   Future<SongUrlInfo> songUrl(int id, {String level = 'standard'}) async {
@@ -1429,14 +1464,18 @@ class NetEaseClient extends ChangeNotifier {
     return (await _isWifiNetwork()) ? _wifiQuality : _cellularQuality;
   }
 
-  /// 解析一首歌的可播放地址：官方接口优先，失败后逐档降级，最后用备用解析器
-  Future<TrackSource?> resolveTrack(int id) async {
+  /// 解析一首歌的可播放地址：官方接口优先，失败后逐档降级，最后用备用解析器。
+  ///
+  /// [level] 指定音质（例如下载时由用户选择）；为空时按 WiFi / 流量默认音质。
+  Future<TrackSource?> resolveTrack(int id, {String? level}) async {
     final now = DateTime.now();
-    final cached = _urlCache[id];
-    if (cached != null && cached.expires.isAfter(now)) return cached.source;
+    if (level == null) {
+      final cached = _urlCache[id];
+      if (cached != null && cached.expires.isAfter(now)) return cached.source;
+    }
 
     TrackSource? res;
-    final preferred = await _preferredLevel();
+    final preferred = level ?? await _preferredLevel();
     final start = kQualityLevels.indexOf(preferred);
     // 从用户选择的音质开始，逐档向下尝试（会员过期 / 歌曲没有该音质时自动降级）。
     final candidates = start >= 0
@@ -1465,8 +1504,10 @@ class NetEaseClient extends ChangeNotifier {
     }
 
     final ttl = res == null ? 5 : (res.source == 'fallback' ? 45 : 300);
-    _urlCache[id] = _CachedTrack(res, now.add(Duration(seconds: ttl)));
-    if (_urlCache.length > 300) _urlCache.remove(_urlCache.keys.first);
+    if (level == null) {
+      _urlCache[id] = _CachedTrack(res, now.add(Duration(seconds: ttl)));
+      if (_urlCache.length > 300) _urlCache.remove(_urlCache.keys.first);
+    }
     return res;
   }
 

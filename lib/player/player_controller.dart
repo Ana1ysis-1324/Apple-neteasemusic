@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../api/netease_client.dart';
+import '../audio/audio_store.dart';
 import '../models.dart';
 import 'lyric.dart';
 
@@ -19,7 +20,7 @@ enum RepeatMode { off, all, one }
 enum PlaybackMode { loop, one, shuffle, order }
 
 class PlayerController extends ChangeNotifier {
-  PlayerController(this.api) {
+  PlayerController(this.api, this.store) {
     _lastMixWithOtherApps = api.mixWithOtherApps;
     final p = _newPlayer();
     _player = p.player;
@@ -31,6 +32,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   final NetEaseClient api;
+
+  /// 本地缓存 / 下载管理：播放前优先查本地文件，播放后记录次数并缓存。
+  final AudioStore store;
+
+  /// 同一首歌短时间内重复触发加载（例如均衡器降级重试）时不重复记播放次数。
+  int _lastRecordedSongId = -1;
+  DateTime? _lastRecordedAt;
 
   /// 当前主播放器。智能过渡（交叉淡化）结束时会与备用播放器交换，
   /// 因此不是 final。
@@ -465,7 +473,9 @@ class PlayerController extends ChangeNotifier {
     try {
       TrackSource? src;
       try {
-        src = await api.resolveTrack(nextSong.id);
+        src =
+            store.localSource(nextSong.id) ??
+            await api.resolveTrack(nextSong.id);
       } catch (_) {}
       if (stale() || src == null) {
         if (token == _xfadeToken) _xfadePreparing = false;
@@ -488,14 +498,18 @@ class PlayerController extends ChangeNotifier {
         _scheduleEqSync();
       }
       final xp = _sparePlayer!;
+      final isLocal = src.source == 'local';
       await xp.stop();
       await xp.setAudioSource(
         AudioSource.uri(
           Uri.parse(src.url),
-          headers: {
-            if (src.source == 'netease') 'Referer': 'https://music.163.com/',
-            'User-Agent': kUserAgent,
-          },
+          headers: isLocal
+              ? null
+              : {
+                  if (src.source == 'netease')
+                    'Referer': 'https://music.163.com/',
+                  'User-Agent': kUserAgent,
+                },
         ),
       );
       if (stale()) {
@@ -605,7 +619,28 @@ class PlayerController extends ChangeNotifier {
     _syncCurrent();
     notifyListeners();
     final token = ++_loadToken;
-    if (song != null) unawaited(_loadLyrics(song.id, token));
+    if (song != null) {
+      _recordPlay(song, src);
+      unawaited(_loadLyrics(song.id, token));
+    }
+  }
+
+  /// 记录一次播放：本地文件累计次数与最近播放时间，在线音源则在后台写入缓存。
+  void _recordPlay(Song song, TrackSource? src) {
+    if (src == null) return;
+    final now = DateTime.now();
+    if (_lastRecordedSongId == song.id &&
+        _lastRecordedAt != null &&
+        now.difference(_lastRecordedAt!).inSeconds < 3) {
+      return;
+    }
+    _lastRecordedSongId = song.id;
+    _lastRecordedAt = now;
+    if (src.source == 'local') {
+      unawaited(store.recordPlay(song));
+    } else {
+      unawaited(store.cacheAfterPlay(song, src));
+    }
   }
 
   /// 取消进行中的交叉淡化（用户切歌 / 拖动进度 / 暂停 / 关闭开关时），
@@ -711,7 +746,9 @@ class PlayerController extends ChangeNotifier {
 
     TrackSource? src;
     try {
-      src = await api.resolveTrack(song.id);
+      // 已下载 / 已缓存的歌曲直接读本地文件，断网也能播放。
+      src = store.localSource(song.id);
+      src ??= await api.resolveTrack(song.id);
     } catch (_) {}
     if (token != _loadToken) return;
 
@@ -723,14 +760,18 @@ class PlayerController extends ChangeNotifier {
     }
 
     try {
+      final isLocal = src.source == 'local';
       await _player.stop();
       await _player.setAudioSource(
         AudioSource.uri(
           Uri.parse(src.url),
-          headers: {
-            if (src.source == 'netease') 'Referer': 'https://music.163.com/',
-            'User-Agent': kUserAgent,
-          },
+          headers: isLocal
+              ? null
+              : {
+                  if (src.source == 'netease')
+                    'Referer': 'https://music.163.com/',
+                  'User-Agent': kUserAgent,
+                },
         ),
       );
       if (token != _loadToken) return;
@@ -755,6 +796,7 @@ class PlayerController extends ChangeNotifier {
       }
       if (fadeMs > 0) _armFadeIn(token);
       notifyListeners();
+      _recordPlay(song, src);
       unawaited(_player.play());
     } catch (_) {
       if (token != _loadToken) return;

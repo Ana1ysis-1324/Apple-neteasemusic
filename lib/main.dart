@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/netease_client.dart';
 import 'app_scope.dart';
+import 'audio/audio_store.dart';
 import 'pages/root_shell.dart';
 import 'player/media_session.dart';
 import 'player/player_controller.dart';
@@ -39,7 +40,17 @@ Future<void> main() async {
   } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   final api = NetEaseClient(prefs);
-  final player = PlayerController(api);
+  final store = AudioStore(prefs, api);
+  await store.init();
+  store.onToast = (msg) {
+    final m = rootMessengerKey.currentState;
+    if (m == null) return;
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    );
+  };
+  final player = PlayerController(api, store);
   // 系统媒体控制（通知栏 / 锁屏 / 控制中心媒体面板 / 耳机与蓝牙按键）。
   // 初始化失败不影响应用本身播放，仅少掉系统控制入口。
   try {
@@ -73,14 +84,20 @@ Future<void> main() async {
       await api.refreshProfile();
     } catch (_) {}
   }());
-  runApp(AmApp(api: api, player: player));
+  runApp(AmApp(api: api, player: player, store: store));
 }
 
 class AmApp extends StatelessWidget {
-  const AmApp({super.key, required this.api, required this.player});
+  const AmApp({
+    super.key,
+    required this.api,
+    required this.player,
+    required this.store,
+  });
 
   final NetEaseClient api;
   final PlayerController player;
+  final AudioStore store;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +119,7 @@ class AmApp extends StatelessWidget {
           child: AppScope(
             api: api,
             player: player,
+            store: store,
             child: MediaQuery.withClampedTextScaling(
               minScaleFactor: 0.9,
               maxScaleFactor: 1.2,

@@ -197,7 +197,7 @@ v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标�
 - **首页（`home_page.dart`）**：大标题「首页」+ 合并胶囊；问候语 `20sp w700`（<6 夜深了 / <12 早上好 / <14 中午好 / <18 下午好 / 其余 晚上好），v1.4.0 起下方加日期与副标题（`12月22日 周一 · 为你准备了新的推荐`）；横向推荐卡区高 `300dp`、左右 padding `16dp`、卡间距 `12dp`，每张 `225×300dp` 圆角 `14dp` 黑底封面 + 四段黑色渐隐，左下角图标 + 小标签 + 标题——「每日推荐」（自绘日历图标 `_DayCalendarGlyph`，日历上显示当日日期数字，登录后可用）与「心动模式」（`monitor_heart` + 红心歌曲相似推荐）；「根据「歌名」为你推荐」（登录后取每日推荐，未登录回退新歌并改标题「新歌速递」）下一行 `160dp` 高的横向分页歌曲流 `_ThreeColumnSongList`：每页宽 `min(304, 屏宽 − 32 − 36)`，右侧留 `36dp` 露出下一页 peek，每页 3 行 `_HomeSongRow`（封面 `48×48dp` 圆角 `3.5dp` 带细边框，标题 `14.5sp w400` 行高 `19/14.5`，歌手 `12.2sp` 次级色，右侧 `more_horiz` 22dp 打开操作弹层；行高 48/56dp，分隔线 `0.5dp` 从封面右侧 `60dp` 起）；v1.4.0 起其后依次为：新歌速递（登录后显示的 `RecommendSongCard` 横滑歌曲卡，136dp 方图 + 角标播放 + 歌名 / 歌手）、推荐歌单（`PlaylistCard` 横滑）、每日歌单（登录后 `recommendDailyPlaylists`）、新碟上架（`RecommendAlbumCard` 146dp）、热门歌手（`RecommendArtistCircle` 76dp 圆头像）、推荐播客（`RecommendProgramCard` 150dp，点击播放节目主音频）、排行榜（`PlaylistCard` 横滑）。分区标题统一用 `RecommendSectionTitle`（20sp w700 + 可选副标题 / 更多），推荐卡片组件集中在 `widgets/recommend_cards.dart`。下拉刷新会调用 `clearDiscoveryCache()` 清掉推荐相关缓存后重新聚合。
 - **发现（`charts_page.dart`，v1.4.0 改为推荐流）**：大标题「发现」+ 合并胶囊（宽屏隐藏）；顶部横向分类胶囊（`_CategoryChip`，选中红底白字、未选中浅灰底）：全部 / 华语 / 流行 / 摇滚 / 民谣 / 电子 / 说唱 / 爵士 / 古典 / 轻音乐 / 影视原声。数据由 `loadDiscover(category)` 聚合（`全部` 并行请求推荐歌单 / 推荐新音乐 / 新碟 / 热门歌手 / 推荐播客 / 榜单，非全部走 `categoryPlaylists`，明文接口 `-462` 时由 `smartGet` 自动回退 eapi 的 `/api/playlist/list`）；分类结果做内存缓存（`Map<String, DiscoverFeed>`），切换分类有缓存即秒开，下拉刷新调用 `clearDiscoveryCache()` 并保留旧内容直到新数据返回。布局仿 MeiloX `SourceFeedScreen(FeedKind.DISCOVER)`：手机端首张歌单为 `_DiscoverHeroCard`（1.12 比例圆角 22 封面、底部黑色渐变、左上 `music_note`、底部标签 / 歌单名 / 播放量），其余为 `_DiscoverPlaylistCard` 网格（圆角 16 封面 + 描边 + 右上角半透明播放量胶囊 + 下方两行标题）；宽屏不放大卡，直接 4 / 5 列网格（列数按宽 560 / 760 / 1000 分档，`mainAxisExtent = itemW + 62`）；随后是 新歌速递、新碟上架、热门歌手、推荐播客、排行榜（最多 4 个，`RecommendSectionTitle.onMore` 打开 `_AllChartsSheet` 底部弹层，2 / 3 / 4 列网格展示 `toplist()` 全部榜单）。
 - **媒体库（`library_page.dart`）**：未登录显示灰底圆形图标 + 标题 + 描述 + 红色「登录 / 注册」按钮；已登录顶部账号行（58dp 圆头像、昵称 `21sp w700`、副标题「网易云音乐账号」），下方两张 `_QuickTile`——「每日推荐」红色渐变白字 + 日历图标、「我的歌单」浅灰渐变黑字 + 副标题「创建 X · 收藏 Y」，点击用 `Scrollable.ensureVisible(alignment: 0.12)` 平滑滚到歌单切换栏。歌单区用 `_isCollected`（`subscribed == true` 或 `ownerId != 当前用户`）分成「创建的歌单」与「收藏的歌单」两组；v1.2.0 起不再把两组合并成长列表上下排布，而是在快捷卡下方放置 `_PlaylistSegmentBar` 分段切换控件（浅灰胶囊 + 选中项白色圆角凸起 + 180ms 过渡，标签带各自数量），点击切换下方 2 / 3 / 4 列网格，不用滚到底部找收藏的歌单；当前组为空时显示浅灰圆角提示卡（如「还没有收藏的歌单」）。
-- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 播放 / 音源 / 关于」四组：账号行（头像 + 昵称 + 退出登录 / 去登录）；播放组（v1.1.9）含「智能过渡」「音乐淡入淡出」「允许与其他应用同时播放」三个开关，以及「WiFi 下默认音质」「使用流量时默认音质」两行（点击弹出底部音质选择面板，见 5.2 节）；音源组为备用解析音源开关 + 地址输入框 + 保存按钮；v1.2.2 起在播放组末尾增加「均衡器」一行（右侧显示 已关闭 / 预设名 / 自定义），点击进入 `equalizer_page.dart`（见 5.2 节）；关于三行（版本 `1.4.0 (29)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
+- **设置（`settings_page.dart`）**：`mGrouped` 分组灰底 + 白底圆角 16 卡片，分「账号 / 播放 / 缓存与下载 / 音源 / 关于」五组：账号行（头像 + 昵称 + 退出登录 / 去登录）；播放组（v1.1.9）含「智能过渡」「音乐淡入淡出」「允许与其他应用同时播放」三个开关，以及「WiFi 下默认音质」「使用流量时默认音质」两行（点击弹出底部音质选择面板，见 5.2 节）；缓存与下载组（v1.5.0）见 6.9 节；音源组为备用解析音源开关 + 地址输入框 + 保存按钮；v1.2.2 起在播放组末尾增加「均衡器」一行（右侧显示 已关闭 / 预设名 / 自定义），点击进入 `equalizer_page.dart`（见 5.2 节）；关于三行（版本 `1.5.0 (30)` / 界面风格 `MeiloX` / 音乐来源 `网易云音乐`）。作为 Tab 时不显示返回键，作为二级页（从首页头像进入）时带返回键。
 - **搜索（`search_page.dart`）**：顶部返回箭头 + `mFill` 圆角 `13dp` 搜索框（聚焦或有内容时出现「取消」）；空历史显示 `MeiloXEmpty`，有历史时胶囊标签 + 「清除」；结果区为「歌曲 N / 歌单」分段控件（灰色容器内白色胶囊滑块），歌曲用 `SongTile`、歌单用 2 列网格。
 - **歌曲列表（`songs_page.dart`）与歌单详情（`playlist_page.dart`）**：浅色背景；歌单详情头部用 `_HeaderBackdrop` 封面主色浅色渐变（v1.1.7 起不再对封面做高斯模糊），上叠 150dp 圆角 14 封面、歌单名 `22sp w800`、创建者、播放量、简介，以及红色「播放」与浅灰「随机播放」按钮；两者用 `extendBody: true` 在底部 `bottomNavigationBar` 挂 `MiniPlayer(safeBottom: true)`，列表底部留 `94dp + 安全区`。歌曲列表页 `extendBodyBehindAppBar: true` + 透明 `AppBar` 内放 `GlassBarBackground`（玻璃栏高 56 + 状态栏，内容顶部多留 `安全区 + 56dp`）；歌单详情页的 pinned `SliverAppBar` 同样用 `GlassBarBackground`，滚动时列表封面从玻璃栏下透出模糊色彩。
 - **专辑页（`album_page.dart`）与歌手页（`artist_page.dart`，v1.4.0 新增）**：结构沿用歌单详情页（中间限宽 980、透明 pinned `SliverAppBar` + `GlassBarBackground`、`extendBody` + 底部 `MiniPlayer`、`ValueListenableBuilder(player.currentListenable)` 只跟随切歌）。专辑页头部：172dp 圆角 16 封面（带投影）、22sp w800 专辑名、可点击进入歌手页的红色歌手名、`专辑 · 发行日期 · N 首歌曲`、可点击展开 / 收起的三行简介、红色「播放」与浅灰「随机播放」按钮；曲目用 `SongTile(number, showCover: false)` 显示序号 / 歌名 / 歌手。歌手页并行加载 `artistDetail`（`/api/v1/artist/{id}` 的 `artist` + 50 首 `hotSongs`）与 `artistAlbums`（`/api/artist/albums/{id}`，受限时 eapi 兜底）；头部为圆形头像（手机 118dp / 宽屏 132dp）、24sp w800 名称、别名、单曲 / 专辑数、可展开简介、「播放热门 / 随机播放」；其后为「专辑」横滑 `RecommendAlbumCard`（点击进专辑页）与「热门歌曲」50 首 `SongTile(number, showAlbum: true)`。
@@ -278,7 +278,7 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 
 - **三页结构**：`_PlayerPage { cover, lyrics, queue }`，底部工具栏切换；再次点击当前工具图标或点击头部缩略封面回到封面页。
 - **顶部拖拽条**：`58×4dp` 白色 30% 胶囊，位于安全区下方 `18dp`；点击或向下拖动收起页面。
-- **歌词 / 队列页头部**：距安全区 `42dp`、左右各 `28.5dp`、高 `68dp`；`68×68dp` 圆角 `10dp` 封面 + `12dp` 间距；歌名 `16sp` 粗体行高 `20sp`、歌手 `15sp` 常规行高 `19sp` 白 40%；右侧星标（`24dp`）与更多（`22dp`）各 `34×34dp` 热区、间距 `12dp`，图标白 80%。
+- **歌词 / 队列页头部**：距安全区 `42dp`、左右各 `28.5dp`、高 `68dp`；`68×68dp` 圆角 `10dp` 封面 + `12dp` 间距；歌名 `16sp` 粗体行高 `20sp`、歌手 `15sp` 常规行高 `19sp` 白 40%；右侧星标（`24dp`）与更多（`22dp`）各 `34×34dp` 热区、间距 `12dp`，图标白 80%。v1.5.0 起「更多」由原来切换队列改为打开「更多操作」弹层（见 6.9 节）。
 - **封面页**：顶部留白 `安全区 + 38dp`（拖拽条 18+4+16）；封面区域 `Expanded` 内贴底居中，边长 `min(宽 − 52, 可用高)`，圆角 `12dp`、柔和投影；下方 `16dp` 后接高 `42dp` 的专辑信息行（左右 `28dp`，歌名 `18sp` 粗体行高 `21sp`、歌手 `17sp` 常规行高 `21sp` 白 40%，右侧同款星标 / 更多），再留 `24dp` 后进入底部控制区。
 - **底部控制区**（固定总高 `254dp + 底部安全区`，见 `_Footer` / `_Dims.footerBase`）：
   1. **进度条**（`_ProgressRail`）：左右 `26dp`；触控高 `20dp`、画布高 `14dp`；轨道常态 `7dp`、按压 / 拖动 `12dp`，按压时整体 `1.05` 缩放、透明度 `0.6→0.8`；未播放段白色 50%、已播放纯白，圆角胶囊且已播放段右端平直；点按定位、横向拖动预览，松手才 `seek`。
@@ -337,6 +337,18 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 - **聚合与并行**：`loadHome()` 与 `loadDiscover('全部')` 先把各请求通过 `guard()` 挂到内部串行队列（`_queued` 仍保证请求间隔 220ms 防风控），再并行等待；单项失败只记入错误列表，不影响其余模块。只有推荐歌单 / 新歌 / 榜单全空时才抛错。
 - **缓存失效**：`clearDiscoveryCache()` 按 key 前缀清理 `rec:` / `new:` / `toplist` / `album:` / `artists:` / `artist:` / `programs:` / `cat:` / `dailypl`，供首页与发现页下拉刷新使用（不清 `_urlCache`，避免正在播放的地址失效）。
 - **调试**：模型解析用真实接口 JSON 单独跑过（`Album` / `ArtistSummary` / `DjProgram` / `Song` / `Playlist`），确认字段映射正确；`/api/playlist/list` 的 eapi 兜底与节目主歌曲 URL 解析也用脚本验证通过。
+
+### 6.9 歌曲缓存、离线下载与「更多操作」弹层（v1.5.0）
+
+- **`lib/audio/audio_store.dart`（`AudioStore extends ChangeNotifier`）**：在 `main()` 中创建并 `await init()`，注入 `AppScope` 与 `PlayerController`。
+  - 目录：`getApplicationSupportDirectory()/audio_cache`（自动缓存）与 `.../downloads`（用户主动下载），各自维护 `index.json`（原子写入：`.tmp` 再 rename），中文元数据包含歌曲 id / 歌名 / 歌手 / 封面 / 专辑 / 时长 / 文件名 / 音质 / 大小 / 创建时间 / 最近播放时间 / 播放次数。文件名只用相对名（`<songId>.<ext>`，扩展名从 `Content-Type` 与 URL 推断）；下载先写 `.part`，完成后 rename，启动时清理残留 `.part`。
+  - **播放联动**：`PlayerController._loadCurrent()`（以及交叉淡化的 `_prepareCrossfade()`）先问 `store.localSource(id)`，命中则直接 `AudioSource.uri(file://...)` 播放且不带 Referer / UA，离线也能播；未命中再 `api.resolveTrack`。加载成功后 `_recordPlay()`：本地文件 → `store.recordPlay()` 累加 `playCount` 并刷新 `lastPlayedAt`；在线音源 → `store.cacheAfterPlay()` 在后台把音频流写入缓存（首次播放 `playCount = 1`）。同一首歌 3 秒内的重复加载（均衡器降级重试等）不重复计数。
+  - **缓存上限清理 `_trimCache()`**：默认 50 首，设置页可选 10 / 20 / 30 / 50 / 100 / 200 / 500 / 1000 首（`SharedPreferences` 键 `audio_cache_max`），修改后立即按新上限清理。排序键为 `(playCount <= 1 ? 0 : 1, lastPlayedAt)`：**先删只听过一次的歌曲，再删听过多次的歌曲，同类按最近播放时间从早到晚**，删除直到数量不超过上限；找不到文件的条目在清理时顺带移除记录。手动下载的歌曲不计入上限，也不会被自动删除。
+  - **下载**：`downloadSong(song, quality:)` 通过 `api.resolveTrack(id, level: quality)`（新增可选 `level` 参数，指定音质时绕过默认音质缓存并按档降级）解析地址，边下边写并上报进度（`downloadProgress(id)`），完成后删掉同歌曲的缓存副本避免重复占用；下载 / 完成 / 失败通过 `AudioStore.onToast` 全局提示。
+- **设置页「缓存与下载」组**：`缓存歌曲数量上限`（`_CacheLimitSheet` 底部弹层）、`清除歌曲缓存`（显示「N 首 · 大小」并可确认清除）、`清除已下载歌曲`（同上），下方附说明文字。设置页的 `ListenableBuilder` 同时监听 `api` 与 `store`，缓存数量 / 大小实时刷新。
+- **「更多操作」弹层（`lib/widgets/now_playing_actions.dart`）**：由播放页封面右上角「…」、歌词 / 队列页头部「…」与宽屏左栏歌曲信息行的「…」唤出。外观参考 MeiloX：浅灰 `mGrouped` 背景 + 顶部 28dp 圆角 + 拖拽条 + 左右两个 44dp 白色圆钮（左：播放队列，右：喜欢 / 取消喜欢）+ 居中标题「更多操作」+ 白色 20dp 圆角卡片列表（行高 56dp，左侧 `mAccent` 线性图标、16.5sp 文案、右侧箭头，分隔线从图标右侧缩进）。
+  - 行项目：`添加到歌单`（`_PlaylistPickerSheet` 列出我创建的非「我喜欢的音乐」歌单，调用新增的 `NetEaseClient.addSongToPlaylist` → weapi `/weapi/playlist/manipulate/tracks`，参数 `op=add` / `pid` / `trackIds` / `immediate`，成功后清掉歌单详情与用户歌单缓存）、`查看播放队列`（关闭弹层后手机切到队列页 / 宽屏右栏切到队列）、`下载`（未下载时关闭弹层并弹出共用的 `showQualityPickerSheet` 选择音质，开始下载后通过 `store.onToast` 提示；下载中在右侧显示百分比，已下载显示「已下载」，点击可确认删除下载）、`分享`（复制「歌名 - 歌手 + music.163.com/song?id=」到剪贴板）、`歌曲信息`（歌名 / 歌手 / 专辑 / 时长 / ID / 本地状态 / 占用空间 / 音质 / 播放次数）、`删除`（仅有本地文件时显示，确认后删除该歌曲的下载与缓存）。
+  - 下载音质选择与设置页默认音质选择共用 `lib/widgets/quality_sheet.dart` 的 `showQualityPickerSheet`（标准 / 较高 / 高品质 / 无损 / Hi-Res，带说明与当前项勾选）。
 
 ---
 
@@ -407,7 +419,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.4.0` / `versionCode 29`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.5.0` / `versionCode 30`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
@@ -418,4 +430,5 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
 - 桌面端（v1.3.0）：Windows 已接入 `just_audio_media_kit`（libmpv）音频后端、WebView2 网页登录与手机号验证码备选登录，窗口与界面按平板横屏比例适配；系统媒体控制（`audio_service`）与系统均衡器（`AndroidEqualizer`）仅 Android 生效；Linux / macOS 仅完成 Dart 层适配，未构建验证；
 - v1.4.0：首页「每日歌单」依赖登录后的 weapi `/api/v1/discovery/recommend/resource`，接口受限时会静默隐藏该分区；发现页分类歌单依赖 eapi `/api/playlist/list`，受限时该分类显示空态；推荐播客直接用节目 `mainSong` 的歌曲 id 解析播放地址，极少数节目若不可播放会走备用解析 / 失败提示；
-- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、离线缓存、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），v1.1.3 已把播放页进度刷新拆成局部重建（进度条单独监听位置与拖动）；后续可考虑用 g1455 的 `GlassTabBar` 做出带拖拽 / 放大透镜的底栏。
+- v1.5.0：歌曲缓存在播放开始后以后台 HTTP 流再下一次（与在线播放并行，首次播放会多消耗一份流量），后续播放直接使用本地文件；受版权 / 会员限制的歌曲在下载时自动降级音质，仍可能因接口限制无法下载；本地文件保存在应用私有目录，卸载应用会一并清除；
+- 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），v1.1.3 已把播放页进度刷新拆成局部重建（进度条单独监听位置与拖动）；后续可考虑用 g1455 的 `GlassTabBar` 做出带拖拽 / 放大透镜的底栏。

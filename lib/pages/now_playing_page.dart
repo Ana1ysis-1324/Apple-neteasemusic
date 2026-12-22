@@ -12,6 +12,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/cover_palette.dart';
 import '../widgets/lyrics_view.dart';
+import '../widgets/now_playing_actions.dart';
 import '../widgets/player_icons.dart';
 
 void openNowPlaying(BuildContext context) {
@@ -170,6 +171,24 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     }
   }
 
+  /// 「…」按钮：打开 MeiloX 风格的「更多操作」弹层（添加到歌单 / 队列 / 下载 / 分享 / 信息 / 删除）。
+  Future<void> _openMoreActions(PlayerController player, Song song) async {
+    await showNowPlayingActions(
+      context,
+      song: song,
+      onOpenQueue: () {
+        if (!mounted) return;
+        if (usesTabletWide(context)) {
+          if (_tabletPane != _TabletPane.queue) {
+            setState(() => _tabletPane = _TabletPane.queue);
+          }
+        } else if (_page != _PlayerPage.queue) {
+          _goPage(_PlayerPage.queue);
+        }
+      },
+    );
+  }
+
   void _previewSeek(double fraction) {
     final durMs = _player?.duration.inMilliseconds ?? 0;
     if (durMs <= 0) return;
@@ -262,7 +281,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     player: player,
                     song: song,
                     onCoverTap: () => _goPage(_PlayerPage.cover),
-                    onMoreTap: () => _togglePage(_PlayerPage.queue),
+                    onMoreTap: () => _openMoreActions(player, song),
                   ),
                 ),
 
@@ -452,6 +471,16 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     tooltip: '喜欢',
                     onTap: player.toggleLike,
                     child: _StarGlyph(liked: liked, size: 25),
+                  ),
+                  const SizedBox(width: 8),
+                  _HeaderAction(
+                    tooltip: '更多操作',
+                    onTap: () => _openMoreActions(player, song),
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 23,
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
                   ),
                 ],
               ),
@@ -828,8 +857,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ),
                     const SizedBox(width: 12),
                     _HeaderAction(
-                      tooltip: '播放队列',
-                      onTap: () => _togglePage(_PlayerPage.queue),
+                      tooltip: '更多操作',
+                      onTap: () => _openMoreActions(player, song),
                       child: Icon(
                         Icons.more_horiz_rounded,
                         size: 22,
@@ -1238,7 +1267,7 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         _HeaderAction(
-          tooltip: '播放队列',
+          tooltip: '更多操作',
           onTap: onMoreTap,
           child: Icon(
             Icons.more_horiz_rounded,

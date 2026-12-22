@@ -14,13 +14,17 @@ const kSub2 = Color(0xFF636366);
 
 ThemeData buildAppTheme() {
   final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
-  final scheme = ColorScheme.fromSeed(seedColor: kAccent, brightness: Brightness.dark).copyWith(
-    primary: kAccent,
-    onPrimary: Colors.white,
-    surface: kBg,
-    onSurface: Colors.white,
-    surfaceContainerHighest: kCard,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: kAccent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: kAccent,
+        onPrimary: Colors.white,
+        surface: kBg,
+        onSurface: Colors.white,
+        surfaceContainerHighest: kCard,
+      );
   return base.copyWith(
     colorScheme: scheme,
     scaffoldBackgroundColor: kBg,
@@ -33,7 +37,10 @@ ThemeData buildAppTheme() {
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
     ),
-    textTheme: base.textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white),
+    textTheme: base.textTheme.apply(
+      bodyColor: Colors.white,
+      displayColor: Colors.white,
+    ),
     dividerColor: const Color(0xFF2C2C2E),
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
@@ -53,12 +60,15 @@ ThemeData buildAppTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? kAccent : null),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Colors.white : null,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? kAccent : null,
+      ),
     ),
   );
 }
-
 
 /// ---------- MeiloX 风格浅色主界面配色 ----------
 /// 参考 MeiloX 首页截图的纯白背景、纯黑文字与 iOS 红选中态。
@@ -76,15 +86,19 @@ const mBlue = Color(0xFF007AFF);
 
 ThemeData buildLightTheme() {
   final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
-  final scheme = ColorScheme.fromSeed(seedColor: mAccent, brightness: Brightness.light).copyWith(
-    primary: mAccent,
-    onPrimary: Colors.white,
-    surface: mBg,
-    onSurface: mText,
-    onSurfaceVariant: mText2,
-    surfaceContainerHighest: mFill,
-    outline: mText3,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: mAccent,
+        brightness: Brightness.light,
+      ).copyWith(
+        primary: mAccent,
+        onPrimary: Colors.white,
+        surface: mBg,
+        onSurface: mText,
+        onSurfaceVariant: mText2,
+        surfaceContainerHighest: mFill,
+        outline: mText3,
+      );
   return base.copyWith(
     colorScheme: scheme,
     scaffoldBackgroundColor: mBg,
@@ -97,7 +111,11 @@ ThemeData buildLightTheme() {
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
       iconTheme: IconThemeData(color: mText),
-      titleTextStyle: TextStyle(color: mText, fontSize: 17, fontWeight: FontWeight.w600),
+      titleTextStyle: TextStyle(
+        color: mText,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     textTheme: base.textTheme.apply(bodyColor: mText, displayColor: mText),
     dividerColor: mSeparator,
@@ -128,7 +146,11 @@ ThemeData buildLightTheme() {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? mAccent : const Color(0xFFE5E5EA)),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? mAccent
+            : const Color(0xFFE5E5EA),
+      ),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
@@ -139,36 +161,48 @@ ThemeData buildLightTheme() {
       backgroundColor: mCard,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      titleTextStyle: const TextStyle(color: mText, fontSize: 18, fontWeight: FontWeight.w700),
-      contentTextStyle: const TextStyle(color: mText2, fontSize: 14, height: 1.5),
+      titleTextStyle: const TextStyle(
+        color: mText,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: const TextStyle(
+        color: mText2,
+        fontSize: 14,
+        height: 1.5,
+      ),
     ),
   );
 }
 
 void applySystemUi() {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    statusBarBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.dark,
-    systemNavigationBarContrastEnforced: false,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    ),
+  );
 }
 
 /// 播放页固定为 Apple Music 深色风格，进入时切换为白色状态栏图标。
 void applyPlayerSystemUi() {
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
-    systemNavigationBarContrastEnforced: false,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ),
+  );
 }
 
 String fmtDuration(int ms) {
@@ -189,6 +223,18 @@ String fmtTime(Duration d) {
 
 String fmtCount(int n) {
   if (n >= 100000000) return '${(n / 100000000).toStringAsFixed(1)}亿';
-  if (n >= 10000) return '${(n / 10000).toStringAsFixed(n >= 1000000 ? 0 : 1)}万';
+  if (n >= 10000)
+    return '${(n / 10000).toStringAsFixed(n >= 1000000 ? 0 : 1)}万';
   return '$n';
+}
+
+/// 文件大小格式化（B / KB / MB / GB）。
+String fmtBytes(int bytes) {
+  if (bytes <= 0) return '0 B';
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  if (bytes < 1024 * 1024 * 1024) {
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+  return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
 }

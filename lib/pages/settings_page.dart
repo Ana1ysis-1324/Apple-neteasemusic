@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../api/netease_client.dart';
 import '../app_scope.dart';
+import '../audio/audio_store.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
+import '../widgets/quality_sheet.dart';
 import 'equalizer_page.dart';
 import 'login_sheet.dart';
 
@@ -24,6 +26,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _inited = false;
   bool _fallback = true;
   bool _saving = false;
+  Listenable? _listenable;
   final ScrollController _scroll = ScrollController();
 
   @override
@@ -36,8 +39,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final scope = AppScope.of(context);
+    _listenable ??= Listenable.merge([scope.api, scope.store]);
     if (!_inited) {
-      final api = AppScope.of(context).api;
+      final api = scope.api;
       _fallback = api.fallbackEnabled;
       _urlCtrl = TextEditingController(text: api.resolverUrl);
       _inited = true;
@@ -92,14 +97,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _pickQuality({required bool wifi}) async {
     final api = AppScope.of(context).api;
     final current = wifi ? api.wifiQuality : api.cellularQuality;
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _QualitySheet(
-        title: wifi ? 'WiFi 下默认音质' : '使用流量时默认音质',
-        current: current,
-      ),
+    final picked = await showQualityPickerSheet(
+      context,
+      title: wifi ? 'WiFi 下默认音质' : '使用流量时默认音质',
+      current: current,
     );
     if (picked == null || picked == current) return;
     await _setSetting(
@@ -109,6 +110,94 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) {
       showToast(context, '已切换为「${kQualityLabels[picked] ?? picked}」');
     }
+  }
+
+  Future<void> _pickCacheLimit() async {
+    final store = AppScope.of(context).store;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _CacheLimitSheet(
+        current: store.maxCachedSongs,
+        options: AudioStore.maxCacheOptions,
+      ),
+    );
+    if (picked == null || picked == store.maxCachedSongs) return;
+    await store.setMaxCachedSongs(picked);
+    if (mounted) {
+      showToast(context, '缓存上限已设为 $picked 首，超出后自动删除旧缓存');
+    }
+  }
+
+  Future<void> _clearCache() async {
+    final store = AppScope.of(context).store;
+    final count = store.cacheCount;
+    if (count == 0) {
+      showToast(context, '暂无缓存的歌曲');
+      return;
+    }
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除歌曲缓存'),
+        content: Text(
+          '将删除 $count 首已缓存的歌曲（${fmtBytes(store.cacheBytes)}），'
+          '不影响已下载的离线歌曲。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消', style: TextStyle(color: mText2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              '清除',
+              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    await store.clearCache();
+    if (mounted) showToast(context, '已清除歌曲缓存');
+  }
+
+  Future<void> _clearDownloads() async {
+    final store = AppScope.of(context).store;
+    final count = store.downloadCount;
+    if (count == 0) {
+      showToast(context, '暂无已下载的歌曲');
+      return;
+    }
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除已下载歌曲'),
+        content: Text(
+          '将删除 $count 首已下载的离线歌曲（${fmtBytes(store.downloadBytes)}），'
+          '之后需要重新下载才能离线播放。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消', style: TextStyle(color: mText2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              '清除',
+              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    await store.clearDownloads();
+    if (mounted) showToast(context, '已清除已下载歌曲');
   }
 
   Future<void> _login() async {
@@ -150,10 +239,11 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final api = AppScope.of(context).api;
+    final store = AppScope.of(context).store;
     return Scaffold(
       backgroundColor: mGrouped,
       body: ListenableBuilder(
-        listenable: api,
+        listenable: _listenable ?? api,
         builder: (context, _) {
           return CustomScrollView(
             controller: _scroll,
@@ -301,6 +391,43 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                        _sectionLabel('缓存与下载'),
+                        _card(
+                          child: Column(
+                            children: [
+                              _SettingValueRow(
+                                title: '缓存歌曲数量上限',
+                                value: '${store.maxCachedSongs} 首',
+                                onTap: _pickCacheLimit,
+                              ),
+                              const _InsetDivider(),
+                              _SettingValueRow(
+                                title: '清除歌曲缓存',
+                                value:
+                                    '${store.cacheCount} 首 · ${fmtBytes(store.cacheBytes)}',
+                                onTap: _clearCache,
+                              ),
+                              const _InsetDivider(),
+                              _SettingValueRow(
+                                title: '清除已下载歌曲',
+                                value:
+                                    '${store.downloadCount} 首 · ${fmtBytes(store.downloadBytes)}',
+                                onTap: _clearDownloads,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: Text(
+                            '播放过的歌曲会自动缓存到本地，再次播放无需重新加载。超过数量上限时，先从只听过一次的歌曲开始，按时间从早到晚删除旧缓存；已下载的歌曲不受上限影响。',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mText2,
+                              height: 1.5,
+                            ),
                           ),
                         ),
                         _sectionLabel('音源'),
@@ -455,7 +582,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _card(
                           child: Column(
                             children: [
-                              const _AboutRow('版本', '1.4.0 (29)'),
+                              const _AboutRow('版本', '1.5.0 (30)'),
                               const _InsetDivider(),
                               const _AboutRow('界面风格', 'MeiloX'),
                               const _InsetDivider(),
@@ -700,12 +827,12 @@ class _SettingValueRow extends StatelessWidget {
   }
 }
 
-/// 音质选择底部面板：标准 / 较高 / 高品质 / 无损 / Hi-Res。
-class _QualitySheet extends StatelessWidget {
-  const _QualitySheet({required this.title, required this.current});
+/// 缓存歌曲数量上限选择面板。
+class _CacheLimitSheet extends StatelessWidget {
+  const _CacheLimitSheet({required this.current, required this.options});
 
-  final String title;
-  final String current;
+  final int current;
+  final List<int> options;
 
   @override
   Widget build(BuildContext context) {
@@ -730,52 +857,47 @@ class _QualitySheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
                 child: Text(
-                  title,
-                  style: const TextStyle(
+                  '缓存歌曲数量上限',
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                     color: mText,
                   ),
                 ),
               ),
-              for (final level in kQualityLevels)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  '超过上限后自动删除旧缓存：优先删除只听过一次的歌曲，按时间从早到晚',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                ),
+              ),
+              for (final v in options)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(context).pop(level),
+                  onTap: () => Navigator.of(context).pop(v),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
-                      vertical: 12,
+                      vertical: 13,
                     ),
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                kQualityLabels[level] ?? level,
-                                style: const TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: mText,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                kQualityDescriptions[level] ?? '',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: mText2,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            '$v 首',
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: mText,
+                            ),
                           ),
                         ),
-                        if (level == current)
+                        if (v == current)
                           const Icon(
                             Icons.check_rounded,
                             size: 22,
