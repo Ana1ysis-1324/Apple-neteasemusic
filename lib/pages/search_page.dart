@@ -181,6 +181,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Scaffold(
       backgroundColor: mBg,
       extendBody: true,
@@ -198,7 +199,7 @@ class _SearchPageState extends State<SearchPage> {
                     children: [
                       IconButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 20,
                           color: mText,
@@ -219,7 +220,7 @@ class _SearchPageState extends State<SearchPage> {
                           child: Row(
                             children: [
                               const SizedBox(width: 10),
-                              const Icon(
+                              Icon(
                                 Icons.search_rounded,
                                 size: 20,
                                 color: mText2,
@@ -231,11 +232,11 @@ class _SearchPageState extends State<SearchPage> {
                                   focusNode: _focus,
                                   textInputAction: TextInputAction.search,
                                   onSubmitted: _runSearch,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15.5,
                                     color: mText,
                                   ),
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     isCollapsed: true,
                                     border: InputBorder.none,
                                     hintText: '歌曲、歌手、歌单',
@@ -254,7 +255,7 @@ class _SearchPageState extends State<SearchPage> {
                                   return GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: _clear,
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 8,
                                       ),
@@ -275,7 +276,7 @@ class _SearchPageState extends State<SearchPage> {
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _cancel,
-                          child: const Padding(
+                          child: Padding(
                             padding: EdgeInsets.only(
                               left: 8,
                               right: 4,
@@ -384,7 +385,7 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 '搜索历史',
                 style: TextStyle(
@@ -397,7 +398,7 @@ class _SearchPageState extends State<SearchPage> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _clearHistory,
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Text(
                   '清除',
@@ -427,7 +428,7 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     child: Text(
                       h,
-                      style: const TextStyle(fontSize: 13.5, color: mText),
+                      style: TextStyle(fontSize: 13.5, color: mText),
                     ),
                   ),
                 ),

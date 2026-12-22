@@ -63,6 +63,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final d = _detail;
     if (d == null) {
       return Scaffold(
@@ -74,7 +75,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
           leading: Center(
             child: IconButton(
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 20,
                 color: mText,
@@ -86,7 +87,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
             widget.initialName ?? '歌单',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: mText,
@@ -138,7 +139,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     leading: Center(
                       child: IconButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 20,
                           color: mText,
@@ -150,7 +151,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                       pl.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
                         color: mText,
@@ -251,7 +252,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
@@ -280,7 +281,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                         pl.creatorName.isEmpty ? '网易云音乐' : pl.creatorName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           color: mText,
                           fontWeight: FontWeight.w500,
@@ -292,7 +293,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 const SizedBox(height: 4),
                 Text(
                   subParts.join(' · '),
-                  style: const TextStyle(fontSize: 12, color: mText2),
+                  style: TextStyle(fontSize: 12, color: mText2),
                 ),
                 if (pl.description.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -301,7 +302,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: mText2,
                       height: 1.4,
@@ -393,6 +394,26 @@ class _HeaderBackdropState extends State<_HeaderBackdrop> {
   }
 
   LinearGradient _gradient(Color? tone) {
+    if (appTheme.isDark) {
+      if (tone == null) {
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1C1C1E), Color(0xFF111113), Color(0xFF000000)],
+          stops: [0.0, 0.55, 1.0],
+        );
+      }
+      final hsl = HSLColor.fromColor(tone);
+      final sat = hsl.saturation.clamp(0.18, 0.42);
+      final top = HSLColor.fromAHSL(1, hsl.hue, sat, 0.20).toColor();
+      final mid = HSLColor.fromAHSL(1, hsl.hue, sat * 0.7, 0.10).toColor();
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [top, mid, mBg],
+        stops: const [0.0, 0.55, 1.0],
+      );
+    }
     if (tone == null) {
       return const LinearGradient(
         begin: Alignment.topCenter,
@@ -416,6 +437,7 @@ class _HeaderBackdropState extends State<_HeaderBackdrop> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOut,

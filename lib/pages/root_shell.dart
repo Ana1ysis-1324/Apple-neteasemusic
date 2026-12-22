@@ -150,6 +150,7 @@ class _RootShellState extends State<RootShell>
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     if (usesTabletWide(context)) return _buildWide(context);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final navBottom = safeBottom + MeiloX.navBottomMargin;
@@ -158,12 +159,18 @@ class _RootShellState extends State<RootShell>
         MeiloX.navSideMargin + MeiloX.searchSize + MeiloX.navGap;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
+        statusBarIconBrightness: appTheme.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: appTheme.isDark
+            ? Brightness.dark
+            : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarIconBrightness: appTheme.isDark
+            ? Brightness.light
+            : Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
@@ -172,7 +179,7 @@ class _RootShellState extends State<RootShell>
           children: [
             // 底色：极淡的环境渐变 + 几个柔和的彩色光斑，让顶部/底部液态玻璃
             // 透出层次与色彩，而不是透出一片纯白。
-            const Positioned.fill(
+            Positioned.fill(
               child: RepaintBoundary(child: _AppBackdrop()),
             ),
             Positioned.fill(
@@ -380,7 +387,7 @@ class _RootShellState extends State<RootShell>
               finish: GlassStyles.clear,
               width: MeiloX.searchSize,
               height: MeiloX.searchSize,
-              child: const Center(
+              child: Center(
                 child: Icon(Icons.search_rounded, size: 32, color: mText),
               ),
             ),
@@ -393,12 +400,18 @@ class _RootShellState extends State<RootShell>
   /// 平板横屏 / 桌面宽屏：左侧导航栏 + 右侧圆角内容卡片，底部悬浮横屏迷你播放器。
   Widget _buildWide(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
+        statusBarIconBrightness: appTheme.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: appTheme.isDark
+            ? Brightness.dark
+            : Brightness.light,
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarIconBrightness: appTheme.isDark
+            ? Brightness.light
+            : Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
@@ -406,7 +419,7 @@ class _RootShellState extends State<RootShell>
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const Positioned.fill(
+            Positioned.fill(
               child: RepaintBoundary(child: _AppBackdrop()),
             ),
             SafeArea(
@@ -500,6 +513,7 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 22, 8, 18),
       child: Column(
@@ -523,7 +537,7 @@ class _Sidebar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Column(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -551,7 +565,7 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 20),
           _SidebarSearch(onTap: onSearch),
           const SizedBox(height: 22),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 10, bottom: 8),
             child: Text(
               '浏览',
@@ -602,6 +616,7 @@ class _SidebarSearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -609,9 +624,9 @@ class _SidebarSearch extends StatelessWidget {
         height: 42,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.82),
+          color: mElevated.withValues(alpha: appTheme.isDark ? 0.86 : 0.82),
           borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+          border: Border.all(color: mGlassEdge),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.045),
@@ -620,7 +635,7 @@ class _SidebarSearch extends StatelessWidget {
             ),
           ],
         ),
-        child: const Row(
+        child: Row(
           children: [
             Icon(Icons.search_rounded, size: 19, color: mText2),
             SizedBox(width: 8),
@@ -654,6 +669,7 @@ class _SidebarNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final color = selected ? mAccent : mText;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -691,7 +707,7 @@ class _SidebarNavItem extends StatelessWidget {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: mAccent,
                     shape: BoxShape.circle,
                   ),
@@ -716,6 +732,7 @@ class _SidebarAccount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final api = AppScope.of(context).api;
     return ListenableBuilder(
       listenable: api,
@@ -728,9 +745,9 @@ class _SidebarAccount extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.78),
+              color: mElevated.withValues(alpha: appTheme.isDark ? 0.82 : 0.78),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+              border: Border.all(color: mGlassEdge),
             ),
             child: Row(
               children: [
@@ -747,7 +764,7 @@ class _SidebarAccount extends StatelessWidget {
                           width: 36,
                           height: 36,
                           color: mFill,
-                          child: const Icon(
+                          child: Icon(
                             Icons.person_rounded,
                             size: 20,
                             color: mText2,
@@ -764,7 +781,7 @@ class _SidebarAccount extends StatelessWidget {
                         logged ? (profile?.nickname ?? '已登录') : '未登录',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                           color: mText,
@@ -775,12 +792,12 @@ class _SidebarAccount extends StatelessWidget {
                         logged ? '网易云音乐账号' : '点击登录同步歌单',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: mText2),
+                        style: TextStyle(fontSize: 11, color: mText2),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
                   color: mText3,
@@ -794,15 +811,31 @@ class _SidebarAccount extends StatelessWidget {
   }
 }
 
-/// 应用底色：极淡的环境渐变 + 几团柔和的彩色光斑（顶部淡蓝紫、左下淡粉、
-/// 右下淡青、中下淡金）。液态玻璃下方没有内容时也能透出柔和的色彩层次，
-/// 接近 Apple Music 浅色界面里玻璃背后的彩色背景。
+/// 应用底色：极淡的环境渐变 + 几团柔和的彩色光斑（浅色：顶部淡蓝紫、左下淡粉、
+/// 右下淡青、中下淡金；深色：深灰黑底 + 低透明度彩色光斑）。液态玻璃下方没有
+/// 内容时也能透出柔和的色彩层次。
 class _AppBackdrop extends StatelessWidget {
   const _AppBackdrop();
 
   @override
   Widget build(BuildContext context) {
-    return const IgnorePointer(
+    watchAppTheme(context);
+    final dark = appTheme.isDark;
+    final bgColors = dark
+        ? const [
+            Color(0xFF16161B),
+            Color(0xFF0C0C0F),
+            Color(0xFF000000),
+            Color(0xFF0A090D),
+          ]
+        : const [
+            Color(0xFFF3F2FA),
+            Color(0xFFFCFCFE),
+            Color(0xFFFFFFFF),
+            Color(0xFFF7F5F0),
+          ];
+    final k = dark ? 0.34 : 1.0;
+    return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -811,13 +844,8 @@ class _AppBackdrop extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFF3F2FA),
-                  Color(0xFFFCFCFE),
-                  Color(0xFFFFFFFF),
-                  Color(0xFFF7F5F0),
-                ],
-                stops: [0.0, 0.26, 0.60, 1.0],
+                colors: bgColors,
+                stops: const [0.0, 0.26, 0.60, 1.0],
               ),
             ),
           ),
@@ -825,9 +853,12 @@ class _AppBackdrop extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(-0.75, -0.95),
+                center: const Alignment(-0.75, -0.95),
                 radius: 1.05,
-                colors: [Color(0x66B9C6FF), Color(0x00B9C6FF)],
+                colors: [
+                  const Color(0xFFB9C6FF).withValues(alpha: 0.40 * k),
+                  const Color(0x00B9C6FF),
+                ],
               ),
             ),
           ),
@@ -835,9 +866,12 @@ class _AppBackdrop extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(-0.95, 0.78),
+                center: const Alignment(-0.95, 0.78),
                 radius: 0.95,
-                colors: [Color(0x59FFBEDB), Color(0x00FFBEDB)],
+                colors: [
+                  const Color(0xFFFFBEDB).withValues(alpha: 0.35 * k),
+                  const Color(0x00FFBEDB),
+                ],
               ),
             ),
           ),
@@ -845,9 +879,12 @@ class _AppBackdrop extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(0.95, 0.86),
+                center: const Alignment(0.95, 0.86),
                 radius: 0.95,
-                colors: [Color(0x59B5EEFF), Color(0x00B5EEFF)],
+                colors: [
+                  const Color(0xFFB5EEFF).withValues(alpha: 0.35 * k),
+                  const Color(0x00B5EEFF),
+                ],
               ),
             ),
           ),
@@ -855,9 +892,12 @@ class _AppBackdrop extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: Alignment(0.35, 0.55),
+                center: const Alignment(0.35, 0.55),
                 radius: 0.75,
-                colors: [Color(0x3DFFD9A8), Color(0x00FFD9A8)],
+                colors: [
+                  const Color(0xFFFFD9A8).withValues(alpha: 0.24 * k),
+                  const Color(0x00FFD9A8),
+                ],
               ),
             ),
           ),
@@ -874,6 +914,9 @@ class _GlassIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
+    final dark = appTheme.isDark;
+    final hi = dark ? 0.9 : 1.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
@@ -881,23 +924,23 @@ class _GlassIndicator extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.42),
-            Colors.white.withValues(alpha: 0.18),
+            Colors.white.withValues(alpha: (dark ? 0.16 : 0.42) * hi),
+            Colors.white.withValues(alpha: dark ? 0.06 : 0.18),
           ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.65),
+          color: Colors.white.withValues(alpha: dark ? 0.22 : 0.65),
           width: 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.white.withValues(alpha: 0.35),
+            color: Colors.white.withValues(alpha: dark ? 0.08 : 0.35),
             blurRadius: 10,
             offset: const Offset(0, -1),
             spreadRadius: -2,
           ),
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -930,6 +973,7 @@ class _TabButtonState extends State<_TabButton> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final color = widget.active ? mAccent : mText;
     return Expanded(
       child: GestureDetector(

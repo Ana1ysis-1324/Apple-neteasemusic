@@ -23,7 +23,6 @@ final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  applySystemUi();
   // Windows 端 just_audio 没有官方原生实现，改用 media_kit（libmpv）作为音频后端。
   // 必须在创建任何 AudioPlayer 之前注册；Android / iOS 仍使用 just_audio 原生实现。
   if (!kIsWeb && Platform.isWindows) {
@@ -39,6 +38,9 @@ Future<void> main() async {
     await GlassHost.precache(group: false, ripple: false);
   } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
+  // 先恢复外观设置（跟随系统 / 浅色 / 深色），再根据浅深色设置状态栏样式。
+  await appTheme.init(prefs);
+  applySystemUi();
   final api = NetEaseClient(prefs);
   final store = AudioStore(prefs, api);
   await store.init();
@@ -87,7 +89,7 @@ Future<void> main() async {
   runApp(AmApp(api: api, player: player, store: store));
 }
 
-class AmApp extends StatelessWidget {
+class AmApp extends StatefulWidget {
   const AmApp({
     super.key,
     required this.api,
@@ -100,13 +102,47 @@ class AmApp extends StatelessWidget {
   final AudioStore store;
 
   @override
+  State<AmApp> createState() => _AmAppState();
+}
+
+class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    appTheme.addListener(_onThemeChanged);
+  }
+
+  @override
+  void dispose() {
+    appTheme.removeListener(_onThemeChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _onThemeChanged() {
+    applySystemUi();
+    if (mounted) setState(() {});
+  }
+
+  /// 系统切换深浅色时，仅「跟随系统」模式需要重建。
+  @override
+  void didChangePlatformBrightness() {
+    appTheme.updateSystemBrightness(
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '音乐',
       debugShowCheckedModeBanner: false,
       theme: buildLightTheme(),
-      darkTheme: buildLightTheme(),
-      themeMode: ThemeMode.light,
+      darkTheme: buildDarkMeiloXTheme(),
+      themeMode: appTheme.mode,
+      // 切换深浅色时立即生效，不做逐帧颜色插值（页面颜色读取当前配色表）。
+      themeAnimationDuration: Duration.zero,
       scaffoldMessengerKey: rootMessengerKey,
       // 跟踪所有路由转场（push / pop / 预测返回手势），供玻璃材质在转场期间
       // 降级为静态底色。
@@ -117,9 +153,9 @@ class AmApp extends StatelessWidget {
         return GlassHost(
           finish: GlassStyles.clear,
           child: AppScope(
-            api: api,
-            player: player,
-            store: store,
+            api: widget.api,
+            player: widget.player,
+            store: widget.store,
             child: MediaQuery.withClampedTextScaling(
               minScaleFactor: 0.9,
               maxScaleFactor: 1.2,

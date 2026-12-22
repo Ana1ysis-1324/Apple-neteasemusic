@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 
+import '../theme.dart';
 import 'page_transitions.dart';
 
 /// 液态玻璃材质预设。
@@ -18,20 +19,44 @@ import 'page_transitions.dart';
 class GlassStyles {
   GlassStyles._();
 
-  static final GlassFinish clear = GlassFinish.frosted.copyWith(
+  static final GlassFinish _clearLight = GlassFinish.frosted.copyWith(
     tint: const Color.fromRGBO(255, 255, 255, 0.16),
     blurSigmaLogical: 7,
   );
 
-  static final GlassFinish mini = GlassFinish.frosted.copyWith(
+  static final GlassFinish _clearDark = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(28, 28, 30, 0.42),
+    blurSigmaLogical: 7,
+  );
+
+  static final GlassFinish _miniLight = GlassFinish.frosted.copyWith(
     tint: const Color.fromRGBO(255, 255, 255, 0.30),
     blurSigmaLogical: 7,
   );
 
-  static final GlassFinish bar = GlassFinish.frosted.copyWith(
+  static final GlassFinish _miniDark = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(28, 28, 30, 0.62),
+    blurSigmaLogical: 7,
+  );
+
+  static final GlassFinish _barLight = GlassFinish.frosted.copyWith(
     tint: const Color.fromRGBO(255, 255, 255, 0.30),
     blurSigmaLogical: 11,
   );
+
+  static final GlassFinish _barDark = GlassFinish.frosted.copyWith(
+    tint: const Color.fromRGBO(24, 24, 26, 0.66),
+    blurSigmaLogical: 11,
+  );
+
+  /// 底部导航 / 搜索圆钮：最清透，滚动到下方的封面颜色能明显透出。
+  static GlassFinish get clear => appTheme.isDark ? _clearDark : _clearLight;
+
+  /// 迷你播放器：染色略亮保证歌名可读。
+  static GlassFinish get mini => appTheme.isDark ? _miniDark : _miniLight;
+
+  /// 顶部标题栏 / 二级页固定栏。
+  static GlassFinish get bar => appTheme.isDark ? _barDark : _barLight;
 }
 
 /// 液态玻璃组件：对 [GlassSurface] 的轻量封装，保留项目内统一的圆角、内边距、
@@ -53,6 +78,7 @@ class GlassGestureWatcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final navigator = Navigator.maybeOf(context);
     if (navigator == null) {
       return ValueListenableBuilder<int>(
@@ -92,15 +118,17 @@ class GlassFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final p = presence.clamp(0.0, 1.0);
     final tintAlpha = (finish ?? GlassStyles.clear).tint.a;
     final alpha = ((0.52 + tintAlpha) * p).clamp(0.0, 1.0);
+    final base = appTheme.isDark ? const Color(0xFF1C1C1E) : Colors.white;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: alpha),
+        color: base.withValues(alpha: alpha),
         borderRadius: borderRadius,
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.55 * p),
+          color: mGlassEdge.withValues(alpha: mGlassEdge.a * p),
           width: 0.6,
         ),
       ),
@@ -140,6 +168,7 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GlassGestureWatcher(
       builder: (context, gesture) => _buildSurface(context, gesture),
     );
@@ -183,7 +212,9 @@ class LiquidGlass extends StatelessWidget {
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF000000).withValues(alpha: 0.10),
+            color: const Color(0xFF000000).withValues(
+              alpha: mGlassShadowAlpha,
+            ),
             blurRadius: 22,
             offset: const Offset(0, 8),
             spreadRadius: -4,

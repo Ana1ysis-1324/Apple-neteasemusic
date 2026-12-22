@@ -178,6 +178,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final api = _api;
     if (api == null) return const SizedBox.shrink();
     return ListenableBuilder(
@@ -237,18 +238,18 @@ class _LibraryPageState extends State<LibraryPage> {
                   Container(
                     width: 84,
                     height: 84,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: mFill,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.library_music_rounded,
                       size: 38,
                       color: mText2,
                     ),
                   ),
                   const SizedBox(height: 18),
-                  const Text(
+                  Text(
                     '登录网易云音乐',
                     style: TextStyle(
                       fontSize: 21,
@@ -257,7 +258,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     '登录后可同步你的歌单、每日推荐与喜欢的音乐',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14, color: mText2, height: 1.5),
@@ -321,21 +322,21 @@ class _LibraryPageState extends State<LibraryPage> {
                               profile.nickname,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 21,
                                 fontWeight: FontWeight.w700,
                                 color: mText,
                               ),
                             ),
                             const SizedBox(height: 3),
-                            const Text(
+                            Text(
                               '网易云音乐账号',
                               style: TextStyle(fontSize: 13, color: mText2),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         color: mText3,
                         size: 24,
@@ -367,7 +368,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         label: '我的歌单',
                         sub: '创建 ${created.length} · 收藏 ${collected.length}',
                         icon: Icons.queue_music_rounded,
-                        gradient: const [Color(0xFFF5F5F7), Color(0xFFEDEDF2)],
+                        gradient: [mFill, mFill2],
                         foreground: mText,
                         onTap: _scrollToPlaylists,
                       ),
@@ -448,7 +449,7 @@ class _LibraryPageState extends State<LibraryPage> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                   color: mText,
@@ -457,7 +458,7 @@ class _LibraryPageState extends State<LibraryPage> {
               const SizedBox(height: 4),
               Text(
                 desc,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: mText2,
                   height: 1.4,
@@ -508,6 +509,7 @@ class _PlaylistSegmentBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Container(
       height: 46,
       padding: const EdgeInsets.all(4),
@@ -554,11 +556,11 @@ class _PlaylistSegmentBar extends StatelessWidget {
           color: selected ? mCard : Colors.transparent,
           borderRadius: BorderRadius.circular(19),
           boxShadow: selected
-              ? const [
+              ? [
                   BoxShadow(
-                    color: Color(0x14000000),
+                    color: mHairline,
                     blurRadius: 8,
-                    offset: Offset(0, 2),
+                    offset: const Offset(0, 2),
                   ),
                 ]
               : null,
@@ -616,6 +618,7 @@ class _QuickTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: busy ? null : onTap,

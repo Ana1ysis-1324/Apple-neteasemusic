@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widgets/page_transitions.dart';
 
-/// Apple Music 风格配色
+/// Apple Music 风格配色（播放页固定深色，不随外观设置变化）
 const kBg = Color(0xFF000000);
 const kCard = Color(0xFF1C1C1E);
 const kCard2 = Color(0xFF2C2C2E);
@@ -11,6 +12,188 @@ const kCard3 = Color(0xFF3A3A3C);
 const kAccent = Color(0xFFFA2D48);
 const kSub = Color(0xFF8E8E93);
 const kSub2 = Color(0xFF636366);
+
+/// ---------- 外观设置（跟随系统 / 浅色 / 深色） ----------
+
+/// 持久化键：'system' | 'light' | 'dark'。
+const kThemeModePrefKey = 'app_theme_mode';
+
+class AppThemeController extends ChangeNotifier {
+  ThemeMode _mode = ThemeMode.system;
+  bool _systemDark = false;
+  SharedPreferences? _prefs;
+
+  ThemeMode get mode => _mode;
+
+  /// 当前实际是否使用深色界面（系统模式时跟随系统亮度）。
+  bool get isDark =>
+      _mode == ThemeMode.dark ||
+      (_mode == ThemeMode.system && _systemDark);
+
+  /// 在 runApp 之前调用：读取保存的外观设置与当前系统亮度。
+  Future<void> init(SharedPreferences prefs) async {
+    _prefs = prefs;
+    final saved = prefs.getString(kThemeModePrefKey);
+    _mode = switch (saved) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    _systemDark = _platformDark();
+  }
+
+  bool _platformDark() =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+
+  /// 系统深浅色切换（仅「跟随系统」时生效）。
+  void updateSystemBrightness(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    if (_systemDark == dark) return;
+    _systemDark = dark;
+    if (_mode == ThemeMode.system) notifyListeners();
+  }
+
+  Future<void> setMode(ThemeMode mode) async {
+    if (_mode == mode) return;
+    _mode = mode;
+    // 重新读取系统亮度，避免长时间后台后系统已切换而值过期。
+    _systemDark = _platformDark();
+    notifyListeners();
+    await _prefs?.setString(kThemeModePrefKey, switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    });
+  }
+
+  String get modeLabel => switch (_mode) {
+    ThemeMode.light => '浅色',
+    ThemeMode.dark => '深色',
+    ThemeMode.system => '跟随系统（${isDark ? '当前深色' : '当前浅色'}）',
+  };
+}
+
+final AppThemeController appTheme = AppThemeController();
+
+/// 在 build 中调用：声明对该组件所在处主题的依赖，浅色/深色切换时触发重建。
+@pragma('vm:prefer-inline')
+void watchAppTheme(BuildContext context) {
+  Theme.of(context);
+}
+
+class _MeiloPalette {
+  const _MeiloPalette({
+    required this.bg,
+    required this.grouped,
+    required this.card,
+    required this.text,
+    required this.text2,
+    required this.text3,
+    required this.separator,
+    required this.fill,
+    required this.fill2,
+    required this.accent,
+    required this.blue,
+    required this.elevated,
+    required this.hairline,
+    required this.placeholder,
+    required this.glassTint,
+    required this.glassEdge,
+    required this.glassShadowAlpha,
+  });
+
+  final Color bg;
+  final Color grouped;
+  final Color card;
+  final Color text;
+  final Color text2;
+  final Color text3;
+  final Color separator;
+  final Color fill;
+  final Color fill2;
+  final Color accent;
+  final Color blue;
+
+  /// 浮在渐变背景上的卡片 / 胶囊底色（浅色为白，深色为深灰）。
+  final Color elevated;
+
+  /// 轻描边 / 分割线（浅色为淡黑，深色为淡白）。
+  final Color hairline;
+
+  /// 图片加载占位底色。
+  final Color placeholder;
+
+  /// 液态玻璃染色（浅色为透明白，深色为半透明深灰）。
+  final Color glassTint;
+
+  /// 玻璃边缘高光。
+  final Color glassEdge;
+
+  /// 玻璃投影不透明度。
+  final double glassShadowAlpha;
+}
+
+const _lightPalette = _MeiloPalette(
+  bg: Color(0xFFFFFFFF),
+  grouped: Color(0xFFF2F2F7),
+  card: Color(0xFFFFFFFF),
+  text: Color(0xFF000000),
+  text2: Color(0xFF8E8E93),
+  text3: Color(0xFFC7C7CC),
+  separator: Color(0xFFE5E5EA),
+  fill: Color(0xFFF2F2F7),
+  fill2: Color(0xFFE9E9EE),
+  accent: Color(0xFFFF453A),
+  blue: Color(0xFF007AFF),
+  elevated: Color(0xFFFFFFFF),
+  hairline: Color(0x14000000),
+  placeholder: Color(0xFFD8D8DC),
+  glassTint: Color(0x29FFFFFF),
+  glassEdge: Color(0x8CFFFFFF),
+  glassShadowAlpha: 0.10,
+);
+
+const _darkPalette = _MeiloPalette(
+  bg: Color(0xFF000000),
+  grouped: Color(0xFF000000),
+  card: Color(0xFF1C1C1E),
+  text: Color(0xFFFFFFFF),
+  text2: Color(0xFF98989F),
+  text3: Color(0xFF6C6C70),
+  separator: Color(0xFF38383A),
+  fill: Color(0xFF1C1C1E),
+  fill2: Color(0xFF2C2C2E),
+  accent: Color(0xFFFF453A),
+  blue: Color(0xFF0A84FF),
+  elevated: Color(0xFF1C1C1E),
+  hairline: Color(0x24FFFFFF),
+  placeholder: Color(0xFF2C2C2E),
+  glassTint: Color(0x4D1C1C1E),
+  glassEdge: Color(0x2EFFFFFF),
+  glassShadowAlpha: 0.34,
+);
+
+_MeiloPalette get _pal => appTheme.isDark ? _darkPalette : _lightPalette;
+
+/// ---------- MeiloX 风格主界面配色（浅色 / 深色自动切换） ----------
+Color get mBg => _pal.bg;
+Color get mGrouped => _pal.grouped;
+Color get mCard => _pal.card;
+Color get mText => _pal.text;
+Color get mText2 => _pal.text2;
+Color get mText3 => _pal.text3;
+Color get mSeparator => _pal.separator;
+Color get mFill => _pal.fill;
+Color get mFill2 => _pal.fill2;
+Color get mAccent => _pal.accent;
+Color get mBlue => _pal.blue;
+Color get mElevated => _pal.elevated;
+Color get mHairline => _pal.hairline;
+Color get mPlaceholder => _pal.placeholder;
+Color get mGlassTint => _pal.glassTint;
+Color get mGlassEdge => _pal.glassEdge;
+double get mGlassShadowAlpha => _pal.glassShadowAlpha;
 
 ThemeData buildAppTheme() {
   final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
@@ -70,55 +253,61 @@ ThemeData buildAppTheme() {
   );
 }
 
-/// ---------- MeiloX 风格浅色主界面配色 ----------
-/// 参考 MeiloX 首页截图的纯白背景、纯黑文字与 iOS 红选中态。
-const mBg = Color(0xFFFFFFFF);
-const mGrouped = Color(0xFFF2F2F7);
-const mCard = Color(0xFFFFFFFF);
-const mText = Color(0xFF000000);
-const mText2 = Color(0xFF8E8E93);
-const mText3 = Color(0xFFC7C7CC);
-const mSeparator = Color(0xFFE5E5EA);
-const mFill = Color(0xFFF2F2F7);
-const mFill2 = Color(0xFFE9E9EE);
-const mAccent = Color(0xFFFF453A);
-const mBlue = Color(0xFF007AFF);
+/// 依据当前外观设置（跟随系统 / 浅色 / 深色）返回主界面主题。
+ThemeData buildMeiloXTheme() =>
+    appTheme.isDark ? buildDarkMeiloXTheme() : buildLightTheme();
 
-ThemeData buildLightTheme() {
-  final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
+ThemeData buildLightTheme() => _buildMeiloXTheme(dark: false);
+
+ThemeData buildDarkMeiloXTheme() => _buildMeiloXTheme(dark: true);
+
+ThemeData _buildMeiloXTheme({required bool dark}) {
+  final p = dark ? _darkPalette : _lightPalette;
+  final brightness = dark ? Brightness.dark : Brightness.light;
+  final overlay = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  );
+  final base = ThemeData(brightness: brightness, useMaterial3: true);
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: mAccent,
-        brightness: Brightness.light,
+        seedColor: p.accent,
+        brightness: brightness,
       ).copyWith(
-        primary: mAccent,
+        primary: p.accent,
         onPrimary: Colors.white,
-        surface: mBg,
-        onSurface: mText,
-        onSurfaceVariant: mText2,
-        surfaceContainerHighest: mFill,
-        outline: mText3,
+        surface: p.bg,
+        onSurface: p.text,
+        onSurfaceVariant: p.text2,
+        surfaceContainerHighest: p.fill,
+        outline: p.text3,
       );
   return base.copyWith(
     colorScheme: scheme,
-    scaffoldBackgroundColor: mBg,
-    canvasColor: mBg,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: mBg,
-      foregroundColor: mText,
+    scaffoldBackgroundColor: p.bg,
+    canvasColor: p.bg,
+    appBarTheme: AppBarTheme(
+      backgroundColor: p.bg,
+      foregroundColor: p.text,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      iconTheme: IconThemeData(color: mText),
+      iconTheme: IconThemeData(color: p.text),
+      systemOverlayStyle: overlay,
       titleTextStyle: TextStyle(
-        color: mText,
+        color: p.text,
         fontSize: 17,
         fontWeight: FontWeight.w600,
       ),
     ),
-    textTheme: base.textTheme.apply(bodyColor: mText, displayColor: mText),
-    dividerColor: mSeparator,
+    textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
+    dividerColor: p.separator,
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
     hoverColor: Colors.transparent,
@@ -133,13 +322,13 @@ ThemeData buildLightTheme() {
         TargetPlatform.windows: SnapshotPredictiveBackTransitionsBuilder(),
       },
     ),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: mAccent,
-      selectionColor: Color(0x33FF453A),
-      selectionHandleColor: mAccent,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.accent,
+      selectionColor: p.accent.withValues(alpha: 0.22),
+      selectionHandleColor: p.accent,
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: const Color(0xFF2C2C2E),
+      backgroundColor: dark ? const Color(0xFF3A3A3C) : const Color(0xFF2C2C2E),
       contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -147,9 +336,7 @@ ThemeData buildLightTheme() {
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => Colors.white),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? mAccent
-            : const Color(0xFFE5E5EA),
+        (s) => s.contains(WidgetState.selected) ? p.accent : p.separator,
       ),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
@@ -158,16 +345,16 @@ ThemeData buildLightTheme() {
       surfaceTintColor: Colors.transparent,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: mCard,
+      backgroundColor: p.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      titleTextStyle: const TextStyle(
-        color: mText,
+      titleTextStyle: TextStyle(
+        color: p.text,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
-      contentTextStyle: const TextStyle(
-        color: mText2,
+      contentTextStyle: TextStyle(
+        color: p.text2,
         fontSize: 14,
         height: 1.5,
       ),
@@ -175,16 +362,20 @@ ThemeData buildLightTheme() {
   );
 }
 
+/// 应用启动时的系统栏样式（随外观设置调整状态栏图标明暗）。
 void applySystemUi() {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  final dark = appTheme.isDark;
   SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
+    SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarIconBrightness: dark
+          ? Brightness.light
+          : Brightness.dark,
       systemNavigationBarContrastEnforced: false,
     ),
   );

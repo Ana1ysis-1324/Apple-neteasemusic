@@ -241,7 +241,7 @@ class _HomePageState extends State<HomePage> {
       builder: (ctx) => SafeArea(
         top: false,
         child: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: mBg,
             borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
           ),
@@ -286,7 +286,7 @@ class _HomePageState extends State<HomePage> {
                           song.artistsText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, color: mText2),
+                          style: TextStyle(fontSize: 13, color: mText2),
                         ),
                       ],
                     ),
@@ -317,6 +317,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     if (_loading && _data == null) {
       return const Scaffold(
         backgroundColor: Colors.transparent,
@@ -395,7 +396,7 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         Text(
                           _greeting(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.2,
@@ -405,7 +406,7 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 3),
                         Text(
                           '${_todayText()} · 为你准备了新的推荐',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             color: mText2,
                             height: 1.3,
@@ -644,6 +645,7 @@ class _RecommendHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -750,6 +752,7 @@ class _DayCalendarGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final day = DateTime.now().day.toString();
     return SizedBox(
       width: 16,
@@ -804,6 +807,7 @@ class _ThreeColumnSongList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final wide = usesTabletWide(context);
     return LayoutBuilder(
       builder: (context, cons) {
@@ -864,6 +868,7 @@ class _HomeSongRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return SizedBox(
       height: showDivider ? 56 : 48,
       child: Stack(
@@ -878,10 +883,7 @@ class _HomeSongRow extends StatelessWidget {
                   Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: const Color(0x14000000),
-                        width: 0.5,
-                      ),
+                      border: Border.all(color: mHairline, width: 0.5),
                     ),
                     child: NetImage(
                       url: song.cover,
@@ -901,7 +903,7 @@ class _HomeSongRow extends StatelessWidget {
                           song.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w400,
                             color: mText,
@@ -913,7 +915,7 @@ class _HomeSongRow extends StatelessWidget {
                           song.artistsText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.2,
                             fontWeight: FontWeight.w400,
                             color: mText2,
@@ -926,14 +928,14 @@ class _HomeSongRow extends StatelessWidget {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onMore,
-                    child: const SizedBox(
+                    child: SizedBox(
                       width: 40,
                       height: 48,
                       child: Center(
                         child: Icon(
                           Icons.more_horiz_rounded,
                           size: 22,
-                          color: Color(0xFF7A7A7E),
+                          color: mText2,
                         ),
                       ),
                     ),
@@ -969,6 +971,7 @@ class _SheetAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -985,7 +988,7 @@ class _SheetAction extends StatelessWidget {
             const SizedBox(width: 10),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w500,
                 color: mText,

@@ -39,6 +39,7 @@ class SongsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final player = AppScope.of(context).player;
     return Scaffold(
       backgroundColor: mBg,
@@ -53,7 +54,7 @@ class SongsPage extends StatelessWidget {
         leading: Center(
           child: IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(
+            icon: Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 20,
               color: mText,
@@ -65,7 +66,7 @@ class SongsPage extends StatelessWidget {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w600,
             color: mText,
@@ -130,7 +131,7 @@ class SongsPage extends StatelessWidget {
                                     title,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 23,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: -0.4,
@@ -143,7 +144,7 @@ class SongsPage extends StatelessWidget {
                                     subtitle ?? '${songs.length} 首歌曲',
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       color: mText2,
                                       height: 1.35,

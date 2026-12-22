@@ -130,6 +130,21 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _pickThemeMode() async {
+    final current = appTheme.mode;
+    final picked = await showModalBottomSheet<ThemeMode>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => Theme(
+        data: buildMeiloXTheme(),
+        child: _ThemeModeSheet(current: current),
+      ),
+    );
+    if (picked == null || picked == current) return;
+    await appTheme.setMode(picked);
+  }
+
   Future<void> _clearCache() async {
     final store = AppScope.of(context).store;
     final count = store.cacheCount;
@@ -148,11 +163,11 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消', style: TextStyle(color: mText2)),
+            child: Text('取消', style: TextStyle(color: mText2)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
+            child: Text(
               '清除',
               style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
             ),
@@ -183,11 +198,11 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消', style: TextStyle(color: mText2)),
+            child: Text('取消', style: TextStyle(color: mText2)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
+            child: Text(
               '清除',
               style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
             ),
@@ -215,11 +230,11 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消', style: TextStyle(color: mText2)),
+            child: Text('取消', style: TextStyle(color: mText2)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
+            child: Text(
               '退出登录',
               style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
             ),
@@ -238,6 +253,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final api = AppScope.of(context).api;
     final store = AppScope.of(context).store;
     return Scaffold(
@@ -274,7 +290,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   trailing: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: _logout,
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 4,
                                         vertical: 8,
@@ -297,7 +313,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   trailing: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: _login,
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 4,
                                         vertical: 8,
@@ -313,6 +329,14 @@ class _SettingsPageState extends State<SettingsPage> {
                                     ),
                                   ),
                                 ),
+                        ),
+                        _sectionLabel('外观'),
+                        _card(
+                          child: _SettingValueRow(
+                            title: '主题外观',
+                            value: appTheme.modeLabel,
+                            onTap: _pickThemeMode,
+                          ),
                         ),
                         _sectionLabel('播放'),
                         _card(
@@ -419,7 +443,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ],
                           ),
                         ),
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
                           child: Text(
                             '播放过的歌曲会自动缓存到本地，再次播放无需重新加载。超过数量上限时，先从只听过一次的歌曲开始，按时间从早到晚删除旧缓存；已下载的歌曲不受上限影响。',
@@ -443,7 +467,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Expanded(
+                                    Expanded(
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -486,7 +510,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       '解析服务地址（Meting 协议，{id} 代表歌曲 ID）',
                                       style: TextStyle(
                                         fontSize: 12.5,
@@ -500,7 +524,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       child: TextField(
                                         controller: _urlCtrl,
                                         enabled: _fallback,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           height: 1.4,
                                           color: mText,
@@ -511,7 +535,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                           filled: true,
                                           fillColor: mFill,
                                           hintText: 'https://example.com/api?type=url&id={id}',
-                                          hintStyle: const TextStyle(
+                                          hintStyle: TextStyle(
                                             color: mText3,
                                             fontSize: 13,
                                           ),
@@ -531,7 +555,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                             borderRadius: BorderRadius.circular(
                                               10,
                                             ),
-                                            borderSide: const BorderSide(
+                                            borderSide: BorderSide(
                                               color: mAccent,
                                               width: 1,
                                             ),
@@ -553,7 +577,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.end,
                                       children: [
-                                        const Expanded(
+                                        Expanded(
                                           child: Text(
                                             '默认使用 api.injahow.cn 的公共解析服务，也可以换成你自己搭建的地址。只影响官方拿不到地址的歌曲。',
                                             style: TextStyle(
@@ -582,7 +606,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _card(
                           child: Column(
                             children: [
-                              const _AboutRow('版本', '1.5.0 (30)'),
+                              const _AboutRow('版本', '1.6.0 (31)'),
                               const _InsetDivider(),
                               const _AboutRow('界面风格', 'MeiloX'),
                               const _InsetDivider(),
@@ -590,7 +614,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ],
                           ),
                         ),
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
                           child: Text(
                             '本应用为个人学习作品：主界面与播放页参考 MeiloX / Apple Music 风格，音乐数据与账号登录均来自网易云音乐官方网页接口，仅供交流学习使用，请支持正版音乐。',
@@ -618,7 +642,7 @@ class _SettingsPageState extends State<SettingsPage> {
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
     child: Text(
       s,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: mText2,
@@ -679,17 +703,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
                     color: mText,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 12.5, color: mText2),
-                ),
+                Text(subtitle, style: TextStyle(fontSize: 12.5, color: mText2)),
               ],
             ),
           ),
@@ -705,6 +726,7 @@ class _InsetDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.only(left: 16),
       child: Container(height: 0.5, color: mSeparator),
@@ -720,17 +742,15 @@ class _AboutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 15, color: mText),
-            ),
+            child: Text(label, style: TextStyle(fontSize: 15, color: mText)),
           ),
-          Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
+          Text(value, style: TextStyle(fontSize: 14, color: mText2)),
         ],
       ),
     );
@@ -752,6 +772,7 @@ class _SettingSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
       child: Row(
@@ -762,7 +783,7 @@ class _SettingSwitch extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w500,
                     color: mText,
@@ -771,11 +792,7 @@ class _SettingSwitch extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   desc,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: mText2,
-                    height: 1.35,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.35),
                 ),
               ],
             ),
@@ -800,6 +817,7 @@ class _SettingValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -810,17 +828,108 @@ class _SettingValueRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w500,
                   color: mText,
                 ),
               ),
             ),
-            Text(value, style: const TextStyle(fontSize: 14, color: mText2)),
+            Text(value, style: TextStyle(fontSize: 14, color: mText2)),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, size: 20, color: mText3),
+            Icon(Icons.chevron_right_rounded, size: 20, color: mText3),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 外观主题选择面板（跟随系统 / 浅色 / 深色）。
+class _ThemeModeSheet extends StatelessWidget {
+  const _ThemeModeSheet({required this.current});
+
+  final ThemeMode current;
+
+  @override
+  Widget build(BuildContext context) {
+    watchAppTheme(context);
+    final options = <(ThemeMode, String, IconData)>[
+      (ThemeMode.system, '跟随系统', Icons.brightness_auto_rounded),
+      (ThemeMode.light, '浅色', Icons.light_mode_rounded),
+      (ThemeMode.dark, '深色', Icons.dark_mode_rounded),
+    ];
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: mCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.only(top: 8, bottom: 10),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: mText3,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '主题外观',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: mText,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  '默认跟随系统自动切换深浅色，也可以手动固定为浅色或深色',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                ),
+              ),
+              for (final (mode, label, icon) in options)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(mode),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 13,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 22, color: mAccent),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: mText,
+                            ),
+                          ),
+                        ),
+                        if (mode == current)
+                          Icon(Icons.check_rounded, size: 22, color: mAccent),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -836,10 +945,11 @@ class _CacheLimitSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return SafeArea(
       top: false,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: mCard,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
@@ -857,7 +967,7 @@ class _CacheLimitSheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 4),
                 child: Text(
                   '缓存歌曲数量上限',
@@ -868,7 +978,7 @@ class _CacheLimitSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
                 child: Text(
                   '超过上限后自动删除旧缓存：优先删除只听过一次的歌曲，按时间从早到晚',
@@ -890,7 +1000,7 @@ class _CacheLimitSheet extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '$v 首',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w500,
                               color: mText,
@@ -898,11 +1008,7 @@ class _CacheLimitSheet extends StatelessWidget {
                           ),
                         ),
                         if (v == current)
-                          const Icon(
-                            Icons.check_rounded,
-                            size: 22,
-                            color: mAccent,
-                          ),
+                          Icon(Icons.check_rounded, size: 22, color: mAccent),
                       ],
                     ),
                   ),

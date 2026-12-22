@@ -76,6 +76,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final api = AppScope.of(context).api;
     return Scaffold(
       backgroundColor: mGrouped,
@@ -110,13 +111,13 @@ class _EqualizerPageState extends State<EqualizerPage> {
                               padding: const EdgeInsets.all(14),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.info_outline_rounded,
                                     size: 18,
                                     color: mText2,
                                   ),
                                   const SizedBox(width: 8),
-                                  const Expanded(
+                                  Expanded(
                                     child: Text(
                                       '当前系统不支持系统均衡器音效，均衡器调节仅 Android 端生效。',
                                       style: TextStyle(
@@ -137,7 +138,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                             padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
                             child: Row(
                               children: [
-                                const Expanded(
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -216,7 +217,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                                   ),
                                 ),
                                 if (!enabled)
-                                  const Padding(
+                                  Padding(
                                     padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
                                     child: Text(
                                       '开启均衡器后可拖动滑块调节各频段',
@@ -239,7 +240,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                                           api.eqPreset == 'custom'
                                               ? '当前：自定义'
                                               : '当前预设：${enabled ? _presetName(api) : '${_presetName(api)}（未启用）'}',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13,
                                             color: mText2,
                                           ),
@@ -275,7 +276,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                             ),
                           ),
                         ),
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
                           child: Text(
                             '增益范围 -12 dB ~ +12 dB。均衡器基于安卓系统音效，不同机型支持的频段数量略有差异，应用会按频率自动映射；部分机型或蓝牙设备可能不支持，此时设置不会生效。',
@@ -303,7 +304,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
     child: Text(
       s,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: mText2,
@@ -338,6 +339,7 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -376,6 +378,7 @@ class _BandColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final rounded = gain.round();
     final text = rounded > 0 ? '+$rounded' : '$rounded';
     final neutral = rounded == 0;
@@ -429,7 +432,7 @@ class _BandColumn extends StatelessWidget {
         ),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w500,
             color: mText2,

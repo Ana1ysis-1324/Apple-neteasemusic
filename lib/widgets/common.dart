@@ -115,6 +115,7 @@ class _NetImageState extends State<NetImage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final placeholder = Container(
       width: widget.width,
       height: widget.height,
@@ -178,6 +179,7 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 22, 8, 10),
       child: Row(
@@ -188,11 +190,11 @@ class SectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: mText)),
+                Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: mText)),
                 if (subtitle != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(subtitle!, style: const TextStyle(fontSize: 13, color: mText2)),
+                    child: Text(subtitle!, style: TextStyle(fontSize: 13, color: mText2)),
                   ),
               ],
             ),
@@ -224,6 +226,7 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -232,10 +235,10 @@ class EmptyView extends StatelessWidget {
           children: [
             Icon(icon, size: 48, color: mText3),
             const SizedBox(height: 14),
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText)),
+            Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: mText)),
             if (desc != null) ...[
               const SizedBox(height: 6),
-              Text(desc!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13.5, color: mText2, height: 1.45)),
+              Text(desc!, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: mText2, height: 1.45)),
             ],
             if (action != null) ...[const SizedBox(height: 20), action!],
           ],
@@ -265,6 +268,7 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final bg = primary ? mAccent : mFill;
     final fg = primary ? Colors.white : mText;
     final pad = small ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8) : const EdgeInsets.symmetric(horizontal: 22, vertical: 12);
@@ -321,6 +325,7 @@ class SongTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final sub = showAlbum && song.album.name.isNotEmpty ? '${song.artistsText} — ${song.album.name}' : song.artistsText;
     return InkWell(
       onTap: onTap,
@@ -332,8 +337,8 @@ class SongTile extends StatelessWidget {
               SizedBox(
                 width: 30,
                 child: isCurrent
-                    ? const Icon(Icons.graphic_eq_rounded, color: mAccent, size: 18)
-                    : Text('$number', style: const TextStyle(color: mText2, fontSize: 14.5, fontFeatures: [FontFeature.tabularFigures()])),
+                    ? Icon(Icons.graphic_eq_rounded, color: mAccent, size: 18)
+                    : Text('$number', style: TextStyle(color: mText2, fontSize: 14.5, fontFeatures: [FontFeature.tabularFigures()])),
               ),
             if (showCover) ...[
               NetImage(url: song.cover, width: 46, height: 46, radius: 6, requestSize: 120),
@@ -353,7 +358,7 @@ class SongTile extends StatelessWidget {
                     style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: isCurrent ? mAccent : mText, height: 1.25),
                   ),
                   const SizedBox(height: 2),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: mText2, height: 1.25)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: mText2, height: 1.25)),
                 ],
               ),
             ),
@@ -362,7 +367,7 @@ class SongTile extends StatelessWidget {
             else
               Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: Text(fmtDuration(song.duration), style: const TextStyle(fontSize: 12.5, color: mText2, fontFeatures: [FontFeature.tabularFigures()])),
+                child: Text(fmtDuration(song.duration), style: TextStyle(fontSize: 12.5, color: mText2, fontFeatures: [FontFeature.tabularFigures()])),
               ),
           ],
         ),
@@ -379,6 +384,7 @@ class PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final desc = playlist.isChart && playlist.updateFrequency.isNotEmpty
         ? playlist.updateFrequency
         : (playlist.trackCount > 0 ? '${playlist.trackCount} 首歌曲' : playlist.description);
@@ -415,9 +421,9 @@ class PlaylistCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          Text(playlist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.25, color: mText)),
+          Text(playlist.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, height: 1.25, color: mText)),
           const SizedBox(height: 3),
-          Text(desc.isEmpty ? ' ' : desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.2, color: mText2, height: 1.2)),
+          Text(desc.isEmpty ? ' ' : desc, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.2, color: mText2, height: 1.2)),
         ],
       ),
     );
@@ -430,16 +436,17 @@ class AppLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4, color: mAccent)),
+            SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.4, color: mAccent)),
             if (label != null) ...[
               const SizedBox(height: 14),
-              Text(label!, style: const TextStyle(color: mText2, fontSize: 13.5)),
+              Text(label!, style: TextStyle(color: mText2, fontSize: 13.5)),
             ],
           ],
         ),

@@ -37,6 +37,7 @@ class MiniPlayerCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final player = AppScope.of(context).player;
     final p = inline.clamp(0.0, 1.0).toDouble();
     return ValueListenableBuilder<Song?>(
@@ -81,7 +82,7 @@ class MiniPlayerCapsule extends StatelessWidget {
                                   song.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                     color: mText,
@@ -183,6 +184,7 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final player = AppScope.of(context).player;
     return ValueListenableBuilder<Song?>(
       valueListenable: player.currentListenable,
@@ -240,7 +242,7 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
                                     song.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
                                       color: mText,
@@ -421,14 +423,16 @@ class MeiloPlayPauseButton extends StatefulWidget {
     required this.onTap,
     this.loading = false,
     this.size = 24,
-    this.color = mText,
+    this.color,
   });
 
   final bool playing;
   final VoidCallback? onTap;
   final bool loading;
   final double size;
-  final Color color;
+
+  /// 图标颜色；为空时跟随当前主题文字色。
+  final Color? color;
 
   @override
   State<MeiloPlayPauseButton> createState() => _MeiloPlayPauseButtonState();
@@ -462,6 +466,9 @@ class _MeiloPlayPauseButtonState extends State<MeiloPlayPauseButton>
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
+    watchAppTheme(context);
+    final color = widget.color ?? mText;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
@@ -475,7 +482,7 @@ class _MeiloPlayPauseButtonState extends State<MeiloPlayPauseButton>
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.2,
-                    color: widget.color,
+                    color: color,
                   ),
                 )
               : AnimatedBuilder(
@@ -508,7 +515,7 @@ class _MeiloPlayPauseButtonState extends State<MeiloPlayPauseButton>
                                   size: Size(box, box),
                                   painter: _MeiloPlayPausePainter(
                                     playing: _from,
-                                    color: widget.color,
+                                    color: color,
                                     glyphSize: widget.size,
                                   ),
                                 ),
@@ -519,7 +526,7 @@ class _MeiloPlayPauseButtonState extends State<MeiloPlayPauseButton>
                                 size: Size(box, box),
                                 painter: _MeiloPlayPausePainter(
                                   playing: _to,
-                                  color: widget.color,
+                                  color: color,
                                   glyphSize: widget.size,
                                 ),
                               ),
@@ -585,13 +592,15 @@ class MeiloSkipButton extends StatefulWidget {
     required this.onTap,
     this.forward = true,
     this.size = 26,
-    this.color = mText,
+    this.color,
   });
 
   final VoidCallback? onTap;
   final bool forward;
   final double size;
-  final Color color;
+
+  /// 图标颜色；为空时跟随当前主题文字色。
+  final Color? color;
 
   @override
   State<MeiloSkipButton> createState() => _MeiloSkipButtonState();
@@ -612,6 +621,9 @@ class _MeiloSkipButtonState extends State<MeiloSkipButton>
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
+    watchAppTheme(context);
+    final color = widget.color ?? mText;
     final onTap = widget.onTap;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -633,7 +645,7 @@ class _MeiloSkipButtonState extends State<MeiloSkipButton>
                 size: Size(widget.size, widget.size),
                 painter: _MeiloSkipPainter(
                   progress: _ctl.value,
-                  color: widget.color,
+                  color: color,
                   size: widget.size,
                 ),
               ),
@@ -713,6 +725,7 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final player = AppScope.of(context).player;
     // 仅跟随「当前歌曲」变化：无歌时隐藏，避免播放状态/进度通知整页重建。
     return ValueListenableBuilder<Song?>(

@@ -24,13 +24,17 @@ Future<void> showNowPlayingActions(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     barrierColor: const Color(0x52000000),
-    builder: (_) => _MoreActionsSheet(
-      pageContext: context,
-      song: song,
-      api: scope.api,
-      player: scope.player,
-      store: scope.store,
-      onOpenQueue: onOpenQueue,
+    // 播放页处于固定的深色主题下，弹层与弹窗统一改用当前应用外观主题。
+    builder: (_) => Theme(
+      data: buildMeiloXTheme(),
+      child: _MoreActionsSheet(
+        pageContext: context,
+        song: song,
+        api: scope.api,
+        player: scope.player,
+        store: scope.store,
+        onOpenQueue: onOpenQueue,
+      ),
     ),
   );
 }
@@ -73,16 +77,13 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消', style: TextStyle(color: mText2)),
+            child: Text('取消', style: TextStyle(color: mText2)),
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               action,
-              style: const TextStyle(
-                color: mAccent,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -115,7 +116,10 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _PlaylistPickerSheet(api: api, uid: uid),
+      builder: (_) => Theme(
+        data: buildMeiloXTheme(),
+        child: _PlaylistPickerSheet(api: api, uid: uid),
+      ),
     );
     if (picked == null || !mounted) return;
     Navigator.of(context).pop();
@@ -186,40 +190,46 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
         : (local != null ? '已缓存（离线可播）' : '未缓存（播放时自动缓存）');
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('歌曲信息'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _InfoRow('歌名', s.name),
-              _InfoRow('歌手', s.artistsText),
-              _InfoRow('专辑', s.album.name.isEmpty ? '未知专辑' : s.album.name),
-              _InfoRow(
-                '时长',
-                fmtDuration(s.duration).isEmpty
-                    ? '未知'
-                    : fmtDuration(s.duration),
-              ),
-              _InfoRow('歌曲 ID', '${s.id}'),
-              _InfoRow('本地文件', status),
-              if (local != null) _InfoRow('占用空间', fmtBytes(local.sizeBytes)),
-              if (local != null && local.quality.isNotEmpty)
-                _InfoRow('音质', kQualityLabels[local.quality] ?? local.quality),
-              if (local != null) _InfoRow('播放次数', '${local.playCount} 次'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              '知道了',
-              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+      builder: (ctx) => Theme(
+        data: buildMeiloXTheme(),
+        child: AlertDialog(
+          title: const Text('歌曲信息'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _InfoRow('歌名', s.name),
+                _InfoRow('歌手', s.artistsText),
+                _InfoRow('专辑', s.album.name.isEmpty ? '未知专辑' : s.album.name),
+                _InfoRow(
+                  '时长',
+                  fmtDuration(s.duration).isEmpty
+                      ? '未知'
+                      : fmtDuration(s.duration),
+                ),
+                _InfoRow('歌曲 ID', '${s.id}'),
+                _InfoRow('本地文件', status),
+                if (local != null) _InfoRow('占用空间', fmtBytes(local.sizeBytes)),
+                if (local != null && local.quality.isNotEmpty)
+                  _InfoRow(
+                    '音质',
+                    kQualityLabels[local.quality] ?? local.quality,
+                  ),
+                if (local != null) _InfoRow('播放次数', '${local.playCount} 次'),
+              ],
             ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                '知道了',
+                style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -240,10 +250,11 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final bottom = MediaQuery.of(context).padding.bottom;
     final song = widget.song;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: mGrouped,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -285,7 +296,7 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
                         tooltip: '播放队列',
                         onTap: _openQueue,
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '更多操作',
                           textAlign: TextAlign.center,
@@ -393,17 +404,18 @@ class _RoundButton extends StatelessWidget {
   const _RoundButton({
     required this.icon,
     required this.onTap,
-    this.iconColor = mText,
+    this.iconColor,
     this.tooltip,
   });
 
   final IconData icon;
   final VoidCallback onTap;
-  final Color iconColor;
+  final Color? iconColor;
   final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -422,7 +434,7 @@ class _RoundButton extends StatelessWidget {
           ],
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: 22, color: iconColor),
+        child: Icon(icon, size: 22, color: iconColor ?? mText),
       ),
     );
     if (tooltip != null) btn = Tooltip(message: tooltip!, child: btn);
@@ -445,6 +457,7 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -459,7 +472,7 @@ class _ActionRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w400,
                     color: mText,
@@ -469,11 +482,11 @@ class _ActionRow extends StatelessWidget {
               if (trailing != null) ...[
                 Text(
                   trailing!,
-                  style: const TextStyle(fontSize: 13.5, color: mText2),
+                  style: TextStyle(fontSize: 13.5, color: mText2),
                 ),
                 const SizedBox(width: 2),
               ],
-              const Icon(Icons.chevron_right_rounded, size: 22, color: mText3),
+              Icon(Icons.chevron_right_rounded, size: 22, color: mText3),
             ],
           ),
         ),
@@ -490,6 +503,7 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -497,19 +511,12 @@ class _InfoRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 76,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 13.5, color: mText2),
-            ),
+            child: Text(label, style: TextStyle(fontSize: 13.5, color: mText2)),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: mText,
-                height: 1.35,
-              ),
+              style: TextStyle(fontSize: 13.5, color: mText, height: 1.35),
             ),
           ),
         ],
@@ -566,11 +573,12 @@ class _PlaylistPickerSheetState extends State<_PlaylistPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final maxH = MediaQuery.of(context).size.height * 0.62;
     final bottom = MediaQuery.of(context).padding.bottom;
     return Container(
       constraints: BoxConstraints(maxHeight: maxH),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: mGrouped,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -590,7 +598,7 @@ class _PlaylistPickerSheetState extends State<_PlaylistPickerSheet> {
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
               child: Text(
                 '添加到歌单',
@@ -627,12 +635,12 @@ class _PlaylistPickerSheetState extends State<_PlaylistPickerSheet> {
         child: Text(
           _error!,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: mText2),
+          style: TextStyle(fontSize: 14, color: mText2),
         ),
       );
     }
     if (_items.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 32),
         child: Text(
           '还没有创建的歌单，先去网易云音乐创建吧',
@@ -676,7 +684,7 @@ class _PlaylistPickerSheetState extends State<_PlaylistPickerSheet> {
                         p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,
                           color: mText,
@@ -685,16 +693,12 @@ class _PlaylistPickerSheetState extends State<_PlaylistPickerSheet> {
                       const SizedBox(height: 2),
                       Text(
                         '${p.trackCount} 首',
-                        style: const TextStyle(fontSize: 12.5, color: mText2),
+                        style: TextStyle(fontSize: 12.5, color: mText2),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 22,
-                  color: mText3,
-                ),
+                Icon(Icons.chevron_right_rounded, size: 22, color: mText3),
               ],
             ),
           ),

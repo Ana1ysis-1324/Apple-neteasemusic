@@ -71,6 +71,7 @@ class _AlbumPageState extends State<AlbumPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final d = _detail;
     if (d == null) {
       return Scaffold(
@@ -82,7 +83,7 @@ class _AlbumPageState extends State<AlbumPage> {
           leading: Center(
             child: IconButton(
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 20,
                 color: mText,
@@ -94,7 +95,7 @@ class _AlbumPageState extends State<AlbumPage> {
             widget.initialName ?? '专辑',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: mText,
@@ -144,7 +145,7 @@ class _AlbumPageState extends State<AlbumPage> {
                     leading: Center(
                       child: IconButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 20,
                           color: mText,
@@ -156,7 +157,7 @@ class _AlbumPageState extends State<AlbumPage> {
                       d.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
                         color: mText,
@@ -250,7 +251,7 @@ class _AlbumPageState extends State<AlbumPage> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.3,
@@ -283,7 +284,7 @@ class _AlbumPageState extends State<AlbumPage> {
           const SizedBox(height: 4),
           Text(
             meta.join(' · '),
-            style: const TextStyle(fontSize: 12.2, color: mText2),
+            style: TextStyle(fontSize: 12.2, color: mText2),
           ),
           if (desc.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -295,7 +296,7 @@ class _AlbumPageState extends State<AlbumPage> {
                 textAlign: TextAlign.center,
                 maxLines: _expandedDesc ? null : 3,
                 overflow: _expandedDesc ? null : TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: mText2,
                   height: 1.45,

@@ -154,6 +154,7 @@ class _ChartsPageState extends State<ChartsPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final size = MediaQuery.sizeOf(context);
     final w = size.width;
     final wide = usesTabletWide(context);
@@ -447,6 +448,7 @@ class _CategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Center(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -484,6 +486,7 @@ class _DiscoverHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final caption = playlist.tags.isNotEmpty
         ? playlist.tags.first
         : (playlist.creatorName.isNotEmpty ? playlist.creatorName : '编辑精选');
@@ -604,6 +607,7 @@ class _DiscoverPlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final subtitle = showSubtitle
         ? (playlist.isChart && playlist.updateFrequency.isNotEmpty
               ? playlist.updateFrequency
@@ -624,11 +628,11 @@ class _DiscoverPlaylistCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 NetImage(url: playlist.cover, radius: 16, requestSize: 400),
-                const DecoratedBox(
+                DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.all(Radius.circular(16)),
+                    borderRadius: const BorderRadius.all(Radius.circular(16)),
                     border: Border.fromBorderSide(
-                      BorderSide(color: Color(0x14000000), width: 0.5),
+                      BorderSide(color: mHairline, width: 0.5),
                     ),
                   ),
                 ),
@@ -675,7 +679,7 @@ class _DiscoverPlaylistCard extends StatelessWidget {
             playlist.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.8,
               fontWeight: FontWeight.w500,
               height: 1.3,
@@ -689,7 +693,7 @@ class _DiscoverPlaylistCard extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.8,
                   height: 1.2,
                   color: mText2,
@@ -740,10 +744,11 @@ class _AllChartsSheetState extends State<_AllChartsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final maxH = MediaQuery.sizeOf(context).height * 0.86;
     return Container(
       height: maxH,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: mBg,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
@@ -762,7 +767,7 @@ class _AllChartsSheetState extends State<_AllChartsSheet> {
             padding: const EdgeInsets.fromLTRB(20, 14, 8, 8),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     '全部排行榜',
                     style: TextStyle(
@@ -775,7 +780,7 @@ class _AllChartsSheetState extends State<_AllChartsSheet> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, color: mText2),
+                  icon: Icon(Icons.close_rounded, color: mText2),
                 ),
               ],
             ),

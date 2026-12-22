@@ -83,6 +83,7 @@ class _ArtistPageState extends State<ArtistPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final d = _detail;
     if (d == null) {
       return Scaffold(
@@ -94,7 +95,7 @@ class _ArtistPageState extends State<ArtistPage> {
           leading: Center(
             child: IconButton(
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 20,
                 color: mText,
@@ -106,7 +107,7 @@ class _ArtistPageState extends State<ArtistPage> {
             widget.initialName ?? '歌手',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: mText,
@@ -157,7 +158,7 @@ class _ArtistPageState extends State<ArtistPage> {
                     leading: Center(
                       child: IconButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 20,
                           color: mText,
@@ -169,7 +170,7 @@ class _ArtistPageState extends State<ArtistPage> {
                       artist.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w600,
                         color: mText,
@@ -291,7 +292,7 @@ class _ArtistPageState extends State<ArtistPage> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
@@ -306,14 +307,14 @@ class _ArtistPageState extends State<ArtistPage> {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: mText2),
+              style: TextStyle(fontSize: 13, color: mText2),
             ),
           ],
           if (stats.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               stats.join(' · '),
-              style: const TextStyle(fontSize: 12.2, color: mText2),
+              style: TextStyle(fontSize: 12.2, color: mText2),
             ),
           ],
           if (desc.isNotEmpty) ...[
@@ -326,7 +327,7 @@ class _ArtistPageState extends State<ArtistPage> {
                 textAlign: TextAlign.center,
                 maxLines: _expandedDesc ? null : 4,
                 overflow: _expandedDesc ? null : TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: mText2,
                   height: 1.45,

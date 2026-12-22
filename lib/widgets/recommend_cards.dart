@@ -21,6 +21,7 @@ class RecommendSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       child: Row(
@@ -33,7 +34,7 @@ class RecommendSectionTitle extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
@@ -48,7 +49,7 @@ class RecommendSectionTitle extends StatelessWidget {
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: mText2,
                         height: 1.25,
@@ -66,7 +67,7 @@ class RecommendSectionTitle extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Text(
                   moreText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                     color: mAccent,
@@ -88,6 +89,7 @@ class _CornerBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Container(
       width: 26,
       height: 26,
@@ -117,6 +119,7 @@ class _Artwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return SizedBox(
       width: size,
       height: size,
@@ -127,7 +130,7 @@ class _Artwork extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: const Color(0x14000000), width: 0.5),
+              border: Border.all(color: mHairline, width: 0.5),
             ),
           ),
           if (badge != null) Positioned(right: 7, bottom: 7, child: badge!),
@@ -154,6 +157,7 @@ class RecommendSongCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -176,7 +180,7 @@ class RecommendSongCard extends StatelessWidget {
                 song.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                   height: 1.3,
@@ -191,7 +195,7 @@ class RecommendSongCard extends StatelessWidget {
                 song.artistsText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.2,
                   height: 1.3,
                   color: mText2,
@@ -220,6 +224,7 @@ class RecommendAlbumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -237,7 +242,7 @@ class RecommendAlbumCard extends StatelessWidget {
                 album.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                   height: 1.3,
@@ -252,7 +257,7 @@ class RecommendAlbumCard extends StatelessWidget {
                 album.artistName.isEmpty ? '未知歌手' : album.artistName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.2,
                   height: 1.3,
                   color: mText2,
@@ -281,6 +286,7 @@ class RecommendArtistCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final avatarSize = width - 16;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -306,7 +312,7 @@ class RecommendArtistCircle extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   height: 1.3,
@@ -336,6 +342,7 @@ class RecommendProgramCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final sub = [
       if (program.djName.isNotEmpty) program.djName,
       if (program.listenerCount > 0) '${fmtCount(program.listenerCount)} 收听',
@@ -362,7 +369,7 @@ class RecommendProgramCard extends StatelessWidget {
                 program.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.8,
                   fontWeight: FontWeight.w500,
                   height: 1.32,
@@ -377,7 +384,7 @@ class RecommendProgramCard extends StatelessWidget {
                 sub.isEmpty ? '播客' : sub,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   height: 1.3,
                   color: mText2,

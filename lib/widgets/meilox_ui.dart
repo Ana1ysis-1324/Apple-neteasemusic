@@ -52,14 +52,17 @@ class MeiloXTopGlass extends StatelessWidget {
   const MeiloXTopGlass({
     super.key,
     required this.progress,
-    this.base = Colors.white,
+    this.base,
   });
 
   final double progress;
-  final Color base;
+
+  /// 顶部栏底色（保留参数以兼容调用方，实际颜色由液态玻璃材质决定）。
+  final Color? base;
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return GlassGestureWatcher(
       builder: (context, gesture) {
         // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
@@ -90,7 +93,11 @@ class MeiloXTopGlass extends StatelessWidget {
                   height: 0.5,
                   child: Opacity(
                     opacity: (t * 0.7).clamp(0.0, 1.0),
-                    child: const ColoredBox(color: Color(0x1F000000)),
+                    child: ColoredBox(
+                      color: appTheme.isDark
+                          ? const Color(0x33FFFFFF)
+                          : const Color(0x1F000000),
+                    ),
                   ),
                 ),
             ],
@@ -113,7 +120,7 @@ class MeiloXSliverHeader extends StatefulWidget {
     this.actions = const [],
     this.showBack = false,
     this.expandedHeight = 126,
-    this.background = Colors.white,
+    this.background,
     this.collapseOffset = 64,
   });
 
@@ -122,7 +129,9 @@ class MeiloXSliverHeader extends StatefulWidget {
   final List<Widget> actions;
   final bool showBack;
   final double expandedHeight;
-  final Color background;
+
+  /// 顶部栏底色；为空时跟随当前主题背景色。
+  final Color? background;
   final double collapseOffset;
 
   @override
@@ -165,6 +174,7 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return SliverAppBar(
       pinned: true,
       stretch: false,
@@ -180,7 +190,7 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
           ? Center(
               child: IconButton(
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_back_ios_new_rounded,
                   size: 20,
                   color: mText,
@@ -198,7 +208,7 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
           duration: const Duration(milliseconds: 180),
           child: Text(
             widget.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
               color: mText,
@@ -219,7 +229,7 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              MeiloXTopGlass(progress: t, base: widget.background),
+              MeiloXTopGlass(progress: t, base: widget.background ?? mBg),
               IgnorePointer(
                 child: Align(
                   alignment: Alignment.bottomLeft,
@@ -235,7 +245,7 @@ class _MeiloXSliverHeaderState extends State<MeiloXSliverHeader> {
                         widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 34,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.8,
@@ -266,20 +276,23 @@ class GlassBarBackground extends StatelessWidget {
 
   static final Map<int, GlassFinish> _finishCache = <int, GlassFinish>{};
 
-  static GlassFinish _finishFor(double opacity) {
-    final key = (opacity.clamp(0.0, 1.0) * 1000).round();
+  static GlassFinish _finishFor(double opacity, {required bool dark}) {
+    final key = (opacity.clamp(0.0, 1.0) * 1000).round() * 2 + (dark ? 1 : 0);
     return _finishCache.putIfAbsent(
       key,
       () => GlassStyles.bar.copyWith(
-        tint: Color.fromRGBO(255, 255, 255, key / 1000),
+        tint: dark
+            ? Color.fromRGBO(18, 18, 20, 0.50 + 0.35 * opacity)
+            : Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0)),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     // finish 实例按透明度缓存：避免每次重建都创建新的 finish 触发表面重绘。
-    final finish = _finishFor(opacity);
+    final finish = _finishFor(opacity, dark: appTheme.isDark);
     return GlassGestureWatcher(
       builder: (context, gesture) {
         final p = TickerMode.of(context) ? 1.0 : 0.0;
@@ -312,6 +325,7 @@ class MeiloXProfilePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final api = AppScope.of(context).api;
     return ListenableBuilder(
       listenable: api,
@@ -320,9 +334,9 @@ class MeiloXProfilePill extends StatelessWidget {
         return Container(
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFAFFFFFF),
+            color: mElevated.withValues(alpha: appTheme.isDark ? 0.88 : 0.98),
             borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: const Color(0x12000000), width: 0.8),
+            border: Border.all(color: mHairline, width: 0.8),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.06),
@@ -338,7 +352,7 @@ class MeiloXProfilePill extends StatelessWidget {
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onSourceTap,
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.only(
                     left: 13,
                     right: 6,
@@ -374,9 +388,9 @@ class MeiloXProfilePill extends StatelessWidget {
                         : Container(
                             width: 32,
                             height: 32,
-                            color: const Color(0xFFE5E5EA),
+                            color: mFill2,
                             alignment: Alignment.center,
-                            child: const Icon(
+                            child: Icon(
                               Icons.person_rounded,
                               size: 19,
                               color: mText2,
@@ -401,13 +415,14 @@ class MeiloXLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(
+            SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
@@ -419,7 +434,7 @@ class MeiloXLoading extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 label!,
-                style: const TextStyle(fontSize: 13.5, color: mText2),
+                style: TextStyle(fontSize: 13.5, color: mText2),
               ),
             ],
           ],
@@ -446,6 +461,7 @@ class MeiloXEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -456,7 +472,7 @@ class MeiloXEmpty extends StatelessWidget {
             const SizedBox(height: 14),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
                 color: mText,
@@ -467,7 +483,7 @@ class MeiloXEmpty extends StatelessWidget {
               Text(
                 desc!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   color: mText2,
                   height: 1.45,

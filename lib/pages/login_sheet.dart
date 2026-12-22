@@ -157,14 +157,14 @@ class _LoginSheetState extends State<LoginSheet> {
               textInputAction: action,
               maxLength: maxLength,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 color: mText,
                 fontWeight: FontWeight.w600,
               ),
               decoration: InputDecoration(
                 hintText: hint,
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   color: mText3,
                   fontWeight: FontWeight.w400,
                 ),
@@ -185,7 +185,7 @@ class _LoginSheetState extends State<LoginSheet> {
 
   List<Widget> _buildWebLogin() {
     return [
-      const Text(
+      Text(
         '将在 App 内打开网易云音乐官方登录页，使用手机号验证码、密码或扫码完成登录。登录成功后页面会自动关闭并返回，无需手动复制任何信息。',
         style: TextStyle(fontSize: 13.5, color: mText2, height: 1.6),
       ),
@@ -214,7 +214,7 @@ class _LoginSheetState extends State<LoginSheet> {
           color: mFill,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -239,7 +239,7 @@ class _LoginSheetState extends State<LoginSheet> {
   List<Widget> _buildPhoneLogin({bool showTitle = false}) {
     return [
       if (showTitle) ...[
-        const Text(
+        Text(
           '方式二：手机号验证码登录',
           style: TextStyle(
             fontSize: 13.5,
@@ -249,7 +249,7 @@ class _LoginSheetState extends State<LoginSheet> {
         ),
         const SizedBox(height: 8),
       ],
-      const Text(
+      Text(
         '使用网易云音乐账号绑定的手机号，获取短信验证码即可登录。登录后自动同步歌单、收藏与每日推荐。',
         style: TextStyle(fontSize: 13.5, color: mText2, height: 1.6),
       ),
@@ -300,7 +300,7 @@ class _LoginSheetState extends State<LoginSheet> {
         ),
       ),
       const SizedBox(height: 14),
-      const Center(
+      Center(
         child: Text(
           '验证码会发送到你的手机，请勿泄露给他人',
           style: TextStyle(fontSize: 12, color: mText2),
@@ -316,7 +316,7 @@ class _LoginSheetState extends State<LoginSheet> {
 
   List<Widget> _buildDesktopWebLogin() {
     return [
-      const Text(
+      Text(
         '方式一：官方网页登录',
         style: TextStyle(
           fontSize: 13.5,
@@ -325,7 +325,7 @@ class _LoginSheetState extends State<LoginSheet> {
         ),
       ),
       const SizedBox(height: 8),
-      const Text(
+      Text(
         '在 App 内打开网易云音乐官方登录页，支持手机号验证码、密码或扫码，登录成功后页面会自动关闭并返回。',
         style: TextStyle(fontSize: 13, color: mText2, height: 1.55),
       ),
@@ -343,6 +343,7 @@ class _LoginSheetState extends State<LoginSheet> {
 
   @override
   Widget build(BuildContext context) {
+    watchAppTheme(context);
     final desktop = _isDesktop;
     final webAvailable = webLoginSupported;
     return SafeArea(
@@ -352,7 +353,7 @@ class _LoginSheetState extends State<LoginSheet> {
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: mBg,
             borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
           ),
@@ -395,7 +396,7 @@ class _LoginSheetState extends State<LoginSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             '登录网易云音乐',
                             style: TextStyle(
                               fontSize: 19,
@@ -408,7 +409,7 @@ class _LoginSheetState extends State<LoginSheet> {
                             desktop && !webAvailable
                                 ? '手机号验证码登录，登录后自动同步账号'
                                 : '通过官方网页登录，登录后自动同步账号',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               color: mText2,
                             ),
