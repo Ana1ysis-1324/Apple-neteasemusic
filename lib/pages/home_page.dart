@@ -195,6 +195,25 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _openSongCollection(
+    BuildContext context,
+    String title,
+    List<Song> songs, {
+    String? subtitle,
+  }) {
+    if (songs.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SongsPage(
+          title: title,
+          songs: songs,
+          cover: songs.first.cover,
+          subtitle: subtitle,
+        ),
+      ),
+    );
+  }
+
   void _openAlbum(BuildContext context, Album a) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -362,6 +381,114 @@ class _HomePageState extends State<HomePage> {
               ? recSongs.first.cover
               : (d.recommend.length > 1 ? d.recommend[1].cover : ''));
 
+    // 顶部推荐大卡：两个每日模式 + 各推荐模块的精选内容卡片，横向滑动查看。
+    const heroIconColor = Color(0xFFD8D8DC);
+    final heroes = <_HeroCardData>[
+      _HeroCardData(
+        cover: dailyCover,
+        icon: const _DayCalendarGlyph(),
+        extLabel: '每日推荐',
+        title: '符合你口味的新鲜好歌',
+        onTap: () => _openDaily(context, d),
+      ),
+      _HeroCardData(
+        cover: heartCover,
+        icon: const Icon(
+          Icons.monitor_heart_rounded,
+          size: 17,
+          color: heroIconColor,
+        ),
+        extLabel: '心动模式',
+        title: '红心歌曲和相似推荐',
+        onTap: () => _openHeart(context, d),
+      ),
+      if (d.newSongs.isNotEmpty)
+        _HeroCardData(
+          cover: d.newSongs.first.cover,
+          icon: const Icon(
+            Icons.fiber_new_rounded,
+            size: 18,
+            color: heroIconColor,
+          ),
+          extLabel: '新歌速递',
+          title: '刚刚发布的新鲜好歌',
+          onTap: () => _openSongCollection(
+            context,
+            '新歌速递',
+            d.newSongs,
+            subtitle: '最近发布的新鲜好歌 · ${d.newSongs.length} 首',
+          ),
+        ),
+      for (final p in d.dailyPlaylists.take(3))
+        _HeroCardData(
+          cover: p.cover,
+          icon: const Icon(
+            Icons.event_available_rounded,
+            size: 17,
+            color: heroIconColor,
+          ),
+          extLabel: '每日歌单',
+          title: p.name,
+          titleMaxLines: 2,
+          onTap: () => _openPlaylist(context, p),
+        ),
+      for (final p in d.recommend.take(3))
+        _HeroCardData(
+          cover: p.cover,
+          icon: const Icon(
+            Icons.queue_music_rounded,
+            size: 18,
+            color: heroIconColor,
+          ),
+          extLabel: '推荐歌单',
+          title: p.name,
+          titleMaxLines: 2,
+          onTap: () => _openPlaylist(context, p),
+        ),
+      for (final p in d.toplist.take(2))
+        _HeroCardData(
+          cover: p.cover,
+          icon: const Icon(
+            Icons.leaderboard_rounded,
+            size: 17,
+            color: heroIconColor,
+          ),
+          extLabel: '排行榜',
+          title: p.name,
+          onTap: () => _openPlaylist(context, p),
+        ),
+      for (final a in d.albums.take(2))
+        _HeroCardData(
+          cover: a.cover,
+          icon: const Icon(Icons.album_rounded, size: 18, color: heroIconColor),
+          extLabel: '新碟上架',
+          title: a.name,
+          titleMaxLines: 2,
+          onTap: () => _openAlbum(context, a),
+        ),
+      for (final a in d.artists.take(2))
+        _HeroCardData(
+          cover: a.avatar,
+          icon: const Icon(Icons.mic_rounded, size: 17, color: heroIconColor),
+          extLabel: '热门歌手',
+          title: a.name,
+          onTap: () => _openArtist(context, a),
+        ),
+      for (final p in d.programs.take(2))
+        _HeroCardData(
+          cover: p.cover,
+          icon: const Icon(
+            Icons.podcasts_rounded,
+            size: 17,
+            color: heroIconColor,
+          ),
+          extLabel: '推荐播客',
+          title: p.name,
+          titleMaxLines: 2,
+          onTap: () => AppScope.of(context).player.playQueue([p.song]),
+        ),
+    ];
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
@@ -418,35 +545,28 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 26),
                   SizedBox(
                     height: heroH,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        _RecommendHeroCard(
-                          cover: dailyCover,
-                          width: heroW,
-                          height: heroH,
-                          icon: const _DayCalendarGlyph(),
-                          extLabel: '每日推荐',
-                          title: '符合你口味的新鲜好歌',
-                          onTap: () => _openDaily(context, d),
-                        ),
-                        const SizedBox(width: 12),
-                        _RecommendHeroCard(
-                          cover: heartCover,
-                          width: heroW,
-                          height: heroH,
-                          icon: const Icon(
-                            Icons.monitor_heart_rounded,
-                            size: 17,
-                            color: Color(0xFFD8D8DC),
-                          ),
-                          extLabel: '心动模式',
-                          title: '红心歌曲和相似推荐',
-                          onTap: () => _openHeart(context, d),
-                        ),
-                      ],
+                    child: HorizontalWheelScroll(
+                      builder: (context, controller) => ListView.separated(
+                        controller: controller,
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: heroes.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) {
+                          final h = heroes[i];
+                          return _RecommendHeroCard(
+                            cover: h.cover,
+                            width: heroW,
+                            height: heroH,
+                            icon: h.icon,
+                            extLabel: h.extLabel,
+                            title: h.title,
+                            titleMaxLines: h.titleMaxLines,
+                            onTap: h.onTap,
+                          );
+                        },
+                      ),
                     ),
                   ),
                   if (recSongs.isNotEmpty) ...[
@@ -468,17 +588,21 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(
                       height: 186,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.newSongs.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => RecommendSongCard(
-                          song: d.newSongs[i],
-                          onTap: () =>
-                              AppScope.of(context).player
-                                  .playQueue(d.newSongs, start: i),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.newSongs.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => RecommendSongCard(
+                            song: d.newSongs[i],
+                            onTap: () =>
+                                AppScope.of(context).player
+                                    .playQueue(d.newSongs, start: i),
+                          ),
                         ),
                       ),
                     ),
@@ -488,17 +612,22 @@ class _HomePageState extends State<HomePage> {
                     const RecommendSectionTitle(title: '推荐歌单'),
                     SizedBox(
                       height: listH,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.recommend.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => SizedBox(
-                          width: cardW,
-                          child: PlaylistCard(
-                            playlist: d.recommend[i],
-                            onTap: () => _openPlaylist(context, d.recommend[i]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.recommend.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => SizedBox(
+                            width: cardW,
+                            child: PlaylistCard(
+                              playlist: d.recommend[i],
+                              onTap: () =>
+                                  _openPlaylist(context, d.recommend[i]),
+                            ),
                           ),
                         ),
                       ),
@@ -512,18 +641,22 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(
                       height: listH,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.dailyPlaylists.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => SizedBox(
-                          width: cardW,
-                          child: PlaylistCard(
-                            playlist: d.dailyPlaylists[i],
-                            onTap: () =>
-                                _openPlaylist(context, d.dailyPlaylists[i]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.dailyPlaylists.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => SizedBox(
+                            width: cardW,
+                            child: PlaylistCard(
+                              playlist: d.dailyPlaylists[i],
+                              onTap: () =>
+                                  _openPlaylist(context, d.dailyPlaylists[i]),
+                            ),
                           ),
                         ),
                       ),
@@ -537,15 +670,19 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(
                       height: 198,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.albums.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => RecommendAlbumCard(
-                          album: d.albums[i],
-                          onTap: () => _openAlbum(context, d.albums[i]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.albums.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => RecommendAlbumCard(
+                            album: d.albums[i],
+                            onTap: () => _openAlbum(context, d.albums[i]),
+                          ),
                         ),
                       ),
                     ),
@@ -555,15 +692,18 @@ class _HomePageState extends State<HomePage> {
                     const RecommendSectionTitle(title: '热门歌手'),
                     SizedBox(
                       height: 108,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.artists.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (context, i) => RecommendArtistCircle(
-                          artist: d.artists[i],
-                          onTap: () => _openArtist(context, d.artists[i]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.artists.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, i) => RecommendArtistCircle(
+                            artist: d.artists[i],
+                            onTap: () => _openArtist(context, d.artists[i]),
+                          ),
                         ),
                       ),
                     ),
@@ -576,17 +716,21 @@ class _HomePageState extends State<HomePage> {
                     ),
                     SizedBox(
                       height: 218,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.programs.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => RecommendProgramCard(
-                          program: d.programs[i],
-                          onTap: () =>
-                              AppScope.of(context).player
-                                  .playQueue([d.programs[i].song]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.programs.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => RecommendProgramCard(
+                            program: d.programs[i],
+                            onTap: () =>
+                                AppScope.of(context).player
+                                    .playQueue([d.programs[i].song]),
+                          ),
                         ),
                       ),
                     ),
@@ -596,17 +740,21 @@ class _HomePageState extends State<HomePage> {
                     const RecommendSectionTitle(title: '排行榜'),
                     SizedBox(
                       height: listH,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: d.toplist.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => SizedBox(
-                          width: cardW,
-                          child: PlaylistCard(
-                            playlist: d.toplist[i],
-                            onTap: () => _openPlaylist(context, d.toplist[i]),
+                      child: HorizontalWheelScroll(
+                        builder: (context, controller) => ListView.separated(
+                          controller: controller,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: d.toplist.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, i) => SizedBox(
+                            width: cardW,
+                            child: PlaylistCard(
+                              playlist: d.toplist[i],
+                              onTap: () => _openPlaylist(context, d.toplist[i]),
+                            ),
                           ),
                         ),
                       ),
@@ -623,7 +771,26 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-/// 顶部 225×300 推荐卡片：封面通栏、底部黑色渐隐、图标 + 标签 + 标题。
+/// 顶部推荐大卡的数据：封面、图标、分类标签、标题与点击行为。
+class _HeroCardData {
+  const _HeroCardData({
+    required this.cover,
+    required this.icon,
+    required this.extLabel,
+    required this.title,
+    required this.onTap,
+    this.titleMaxLines = 1,
+  });
+
+  final String cover;
+  final Widget icon;
+  final String extLabel;
+  final String title;
+  final VoidCallback onTap;
+  final int titleMaxLines;
+}
+
+/// 顶部推荐卡片：封面通栏、底部黑色渐隐、图标 + 标签 + 标题。
 class _RecommendHeroCard extends StatelessWidget {
   const _RecommendHeroCard({
     required this.cover,
@@ -633,6 +800,7 @@ class _RecommendHeroCard extends StatelessWidget {
     required this.onTap,
     this.width = 225,
     this.height = 300,
+    this.titleMaxLines = 1,
   });
 
   final String cover;
@@ -642,6 +810,7 @@ class _RecommendHeroCard extends StatelessWidget {
   final VoidCallback onTap;
   final double width;
   final double height;
+  final int titleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -728,7 +897,7 @@ class _RecommendHeroCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: titleMaxLines,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 14.5,

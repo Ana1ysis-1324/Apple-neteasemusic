@@ -1,8 +1,64 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../theme.dart';
 import 'common.dart';
+
+/// 让横向列表在桌面端也能直接用鼠标滚轮左右滚动。
+///
+/// Flutter 桌面端默认只把竖向滚轮交给纵向列表（横向列表需要按住 Shift 或拖拽），
+/// 这里在滚轮的竖向分量占主导时接管事件并驱动横向滚动控制器；
+/// 触控板横向双指滑动、按住 Shift 的滚轮仍交给列表自身处理。
+class HorizontalWheelScroll extends StatefulWidget {
+  const HorizontalWheelScroll({super.key, required this.builder});
+
+  final Widget Function(BuildContext context, ScrollController controller)
+  builder;
+
+  @override
+  State<HorizontalWheelScroll> createState() => _HorizontalWheelScrollState();
+}
+
+class _HorizontalWheelScrollState extends State<HorizontalWheelScroll> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final scrollDelta = event.scrollDelta;
+    // 竖向滚轮占主导时换算成横向滚动；触控板横向滑动 / Shift+滚轮则用横向分量。
+    // 注意：Listener 收到事件时指针信号归解器已经判定由本组件处理，这里必须自己
+    // 完成滚动，不能再注册回调或直接忽略，否则列表自身也不会再处理这个事件。
+    final delta = scrollDelta.dy.abs() >= scrollDelta.dx.abs()
+        ? scrollDelta.dy
+        : scrollDelta.dx;
+    if (delta == 0 || !_controller.hasClients) return;
+    final pos = _controller.position;
+    final target = (pos.pixels + delta)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent)
+        .toDouble();
+    if ((target - pos.pixels).abs() < 0.5) return;
+    _controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerSignal: _handlePointerSignal,
+      child: widget.builder(context, _controller),
+    );
+  }
+}
 
 /// 首页 / 发现页通用的分区标题（大号粗体 + 可选副标题 / 更多）。
 class RecommendSectionTitle extends StatelessWidget {
@@ -195,11 +251,7 @@ class RecommendSongCard extends StatelessWidget {
                 song.artistsText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.2,
-                  height: 1.3,
-                  color: mText2,
-                ),
+                style: TextStyle(fontSize: 12.2, height: 1.3, color: mText2),
               ),
             ),
           ],
@@ -257,11 +309,7 @@ class RecommendAlbumCard extends StatelessWidget {
                 album.artistName.isEmpty ? '未知歌手' : album.artistName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.2,
-                  height: 1.3,
-                  color: mText2,
-                ),
+                style: TextStyle(fontSize: 12.2, height: 1.3, color: mText2),
               ),
             ),
           ],
@@ -384,11 +432,7 @@ class RecommendProgramCard extends StatelessWidget {
                 sub.isEmpty ? '播客' : sub,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.3,
-                  color: mText2,
-                ),
+                style: TextStyle(fontSize: 12, height: 1.3, color: mText2),
               ),
             ),
           ],

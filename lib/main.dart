@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
@@ -20,6 +21,18 @@ import 'widgets/page_transitions.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
+
+/// 桌面端允许按住鼠标左键拖拽滚动列表（Flutter 默认只接受触摸 / 触控板 / 手写笔），
+/// 这样首页的横向推荐卡片在 Windows 上既能用鼠标拖拽、也能用滚轮左右滑动。
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    ...super.dragDevices,
+    PointerDeviceKind.mouse,
+  };
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -138,6 +151,7 @@ class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: '音乐',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _AppScrollBehavior(),
       theme: buildLightTheme(),
       darkTheme: buildDarkMeiloXTheme(),
       themeMode: appTheme.mode,
