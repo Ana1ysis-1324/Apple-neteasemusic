@@ -72,6 +72,24 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # 应用默认字体：MiSans（小米开源字体，中英文同一套设计、字重齐全），
+  # 替代各平台系统默认字体（Windows 下原本是 Segoe UI 西文 + 微软雅黑回退，
+  # 西文与中文粗细对不上；Android 为 Roboto + Noto Sans CJK）。
+  # 字重映射：400 Regular / 500 Medium / 600 Demibold / 700 Bold / 800 Heavy。
+  fonts:
+    - family: MiSans
+      fonts:
+        - asset: assets/fonts/MiSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/MiSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/MiSans-Demibold.ttf
+          weight: 600
+        - asset: assets/fonts/MiSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/MiSans-Heavy.ttf
+          weight: 800
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

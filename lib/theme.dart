@@ -1,31 +1,25 @@
-import 'package:flutter/foundation.dart'
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widgets/page_transitions.dart';
 
-/// Windows 端统一使用的界面字体。
+/// 应用默认字体：内置的 MiSans（见 pubspec.yaml 的 fonts 段）。
 ///
-/// Flutter 在 Windows 上默认用 Segoe UI 渲染西文，中文再按字符回退到微软雅黑。
-/// 两套字体的字重档位对不上：Segoe UI 有 Semilight / Semibold，微软雅黑只有
-/// Light / Regular / Bold，于是 w500、w600 时同一行里的西文和中文会被匹配到
-/// 不同的粗细（例如「WiFi 下默认音质」里的 WiFi 明显比后面的中文粗一截），
-/// 看起来就是字形粗细忽轻忽重。Android 上西文 Roboto 与中文 Noto Sans CJK
-/// 字重一致，所以平板没有这个问题。
-///
-/// 这里在 Windows 上把整行文字都交给微软雅黑（它的西文字形与中文同一套设计），
-/// 其他平台仍用系统默认字体（Android 即 Roboto + Noto Sans CJK）。
-String? get platformFontFamily =>
-    (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
-        ? 'Microsoft YaHei UI'
-        : null;
+/// 此前各平台沿用系统默认字体：Windows 上是 Segoe UI 渲染西文、中文再按字符回退
+/// 到微软雅黑，两套字体的字重档位对不上（Segoe UI 有 Semilight / Semibold，微软雅黑
+/// 只有 Light / Regular / Bold），w500、w600 时同一行里的西文与中文会被匹配到不同
+/// 粗细（例如「WiFi 下默认音质」里的 WiFi 明显比后面的中文粗一截）；Android 上是
+/// Roboto + Noto Sans CJK，虽一致但与 Windows 观感不同。改用内置 MiSans 后，各平台、
+/// 中西文、各字重都来自同一套字体，粗细表现完全统一。
+const String platformFontFamily = 'MiSans';
 
-/// Windows 字体回退链：优先「微软雅黑 UI」，再退回同族「微软雅黑」与 Segoe UI。
+/// 缺少字形（生僻字、特殊符号等）时的回退链，按平台取各自系统里存在的字体。
 const List<String> platformFontFallback = <String>[
   'Microsoft YaHei UI',
   'Microsoft YaHei',
+  'PingFang SC',
+  'Noto Sans CJK SC',
   'Segoe UI',
 ];
 
