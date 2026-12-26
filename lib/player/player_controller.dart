@@ -11,6 +11,7 @@ import 'package:just_audio/just_audio.dart';
 import '../api/netease_client.dart';
 import '../audio/audio_store.dart';
 import '../models.dart';
+import 'app_volume.dart';
 import 'lyric.dart';
 
 enum RepeatMode { off, all, one }
@@ -29,6 +30,15 @@ class PlayerController extends ChangeNotifier {
     _attachPlayer();
     unawaited(_initAudioSession());
     _scheduleEqSync();
+    if (appVolumeSupported) {
+      // 每 600ms 与系统音量合成器对齐一次：在 Windows 设置里调整本应用音量时
+      // 同步回应用内滑条；播放前设定过音量时，等音频会话创建后补写。
+      _appVolumeTimer = Timer.periodic(
+        const Duration(milliseconds: 600),
+        (_) => unawaited(_pollAppVolume()),
+      );
+      unawaited(_pollAppVolume());
+    }
   }
 
   final NetEaseClient api;
@@ -95,6 +105,24 @@ class PlayerController extends ChangeNotifier {
   Timer? _fadeTimer;
   int _fadeToken = 0;
   double _volume = 1;
+
+  // Windows 应用单独音量（系统「音量合成器」里的应用音量）
+  /// 当前应用音量（0..1）。只影响 Windows 下本应用的系统音量，
+  /// 与淡入淡出用的播放器音量 `_volume` 相互独立（两者相乘）。
+  final ValueNotifier<double> volumeListenable = ValueNotifier<double>(1.0);
+  double _appVolume = 1.0;
+
+  /// 用户刚设定、尚未成功写入系统的音量（还没有音频会话时暂存，稍后补写）。
+  double? _pendingAppVolume;
+  bool _appVolumePushing = false;
+  bool _appVolumePolling = false;
+  Timer? _appVolumeTimer;
+
+  /// 是否支持应用单独音量调节（Windows 原生通道）。
+  bool get appVolumeSupported => AppVolumeBridge.instance.isSupported;
+
+  /// 当前应用音量（0..1）。
+  double get appVolume => _appVolume;
 
   /// 等播放器真正开始出声（`ready`）后再开始淡入，避免网络缓冲把淡入吃掉。
   int? _pendingFadeInMs;
@@ -182,6 +210,61 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }),
     );
+  }
+
+  /* ============================ Windows 应用单独音量 ============================ */
+
+  /// 调整应用音量：立刻更新界面，并写入 Windows「音量合成器」中本应用的音量。
+  void setAppVolume(double value) {
+    final v = value.clamp(0.0, 1.0).toDouble();
+    _appVolume = v;
+    if (volumeListenable.value != v) volumeListenable.value = v;
+    if (!appVolumeSupported) return;
+    _pendingAppVolume = v;
+    unawaited(_pushAppVolume());
+  }
+
+  /// 把挂起的音量写入系统。进程还没发出声音时系统还没有本应用的音频会话，
+  /// 写入会失败，挂起值保留到会话出现后再写；连续拖动时只写最新值。
+  Future<void> _pushAppVolume() async {
+    if (_appVolumePushing) return;
+    _appVolumePushing = true;
+    try {
+      while (_pendingAppVolume != null) {
+        final target = _pendingAppVolume!;
+        final ok = await AppVolumeBridge.instance.setVolume(target);
+        if (!ok) break;
+        if (_pendingAppVolume == target) _pendingAppVolume = null;
+      }
+    } finally {
+      _appVolumePushing = false;
+    }
+  }
+
+  /// 与系统音量合成器对齐：读取系统里本应用的音量。
+  /// - 读取为空：还没有音频会话，有挂起值就尝试补写；
+  /// - 有挂起值：先写入，本轮不用旧值覆盖界面；
+  /// - 否则与本地不同（用户在 Windows 设置里拖动了本应用的滑条），同步回来。
+  Future<void> _pollAppVolume() async {
+    if (_appVolumePolling) return;
+    _appVolumePolling = true;
+    try {
+      final sys = await AppVolumeBridge.instance.getVolume();
+      if (sys == null) {
+        if (_pendingAppVolume != null) await _pushAppVolume();
+        return;
+      }
+      if (_pendingAppVolume != null) {
+        await _pushAppVolume();
+        return;
+      }
+      if ((sys - _appVolume).abs() > 0.005) {
+        _appVolume = sys;
+        volumeListenable.value = sys;
+      }
+    } finally {
+      _appVolumePolling = false;
+    }
   }
 
   /* ============================ 音频焦点 / 淡入淡出 ============================ */
@@ -1169,6 +1252,8 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _appVolumeTimer?.cancel();
+    _appVolumeTimer = null;
     _cancelFade();
     _abortCrossfade();
     api.removeListener(_onApiChanged);
@@ -1180,6 +1265,7 @@ class PlayerController extends ChangeNotifier {
     }
     positionListenable.dispose();
     currentListenable.dispose();
+    volumeListenable.dispose();
     _player.dispose();
     _sparePlayer?.dispose();
     super.dispose();

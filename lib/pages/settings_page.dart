@@ -4,6 +4,7 @@ import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../audio/audio_store.dart';
 import '../models.dart';
+import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
@@ -256,6 +257,7 @@ class _SettingsPageState extends State<SettingsPage> {
     watchAppTheme(context);
     final api = AppScope.of(context).api;
     final store = AppScope.of(context).store;
+    final player = AppScope.of(context).player;
     return Scaffold(
       backgroundColor: mGrouped,
       body: ListenableBuilder(
@@ -414,6 +416,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                   ),
                                 ),
                               ),
+                              if (player.appVolumeSupported) ...[
+                                const _InsetDivider(),
+                                _SettingVolumeRow(player: player),
+                              ],
                             ],
                           ),
                         ),
@@ -840,6 +846,80 @@ class _SettingValueRow extends StatelessWidget {
             Icon(Icons.chevron_right_rounded, size: 20, color: mText3),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Windows 应用音量：与系统「音量合成器」中本应用的音量双向同步。
+class _SettingVolumeRow extends StatelessWidget {
+  const _SettingVolumeRow({required this.player});
+
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    watchAppTheme(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 11, 12, 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '应用音量',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
+                    color: mText,
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<double>(
+                valueListenable: player.volumeListenable,
+                builder: (context, v, _) => Text(
+                  '${(v.clamp(0.0, 1.0) * 100).round()}%',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: mText2,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '与 Windows 音量合成器中的本应用音量保持同步',
+            style: TextStyle(fontSize: 12.5, color: mText2, height: 1.35),
+          ),
+          const SizedBox(height: 2),
+          ValueListenableBuilder<double>(
+            valueListenable: player.volumeListenable,
+            builder: (context, v, _) => SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                activeTrackColor: mAccent,
+                inactiveTrackColor: mText.withValues(alpha: 0.14),
+                thumbColor: mAccent,
+                overlayColor: mAccent.withValues(alpha: 0.12),
+                trackShape: const RoundedRectSliderTrackShape(),
+                thumbShape: const RoundSliderThumbShape(
+                  enabledThumbRadius: 7,
+                  elevation: 1,
+                ),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: Slider(
+                value: v.clamp(0.0, 1.0).toDouble(),
+                padding: EdgeInsets.zero,
+                onChanged: player.setAppVolume,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

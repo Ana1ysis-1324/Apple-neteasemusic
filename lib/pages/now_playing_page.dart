@@ -403,10 +403,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final liked = player.isLiked(song.id);
     return LayoutBuilder(
       builder: (context, cons) {
-        // 封面、信息行、进度条、控制行总高约 206dp；按可用高度收缩封面。
+        // 封面、信息行、进度条、控制行（Windows 另有音量行）总高约 206dp；
+        // 按可用高度收缩封面。
+        final volumeExtra = player.appVolumeSupported ? 50.0 : 0.0;
         final side = min(
           leftW,
-          (cons.maxHeight - 214).clamp(160.0, 520.0),
+          (cons.maxHeight - 214 - volumeExtra).clamp(160.0, 520.0),
         ).toDouble();
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -543,6 +545,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ],
               ),
             ),
+            if (player.appVolumeSupported) ...[
+              const SizedBox(height: 14),
+              _AppVolumeRow(player: player),
+            ],
           ],
         );
       },
@@ -1545,6 +1551,79 @@ class _Footer extends StatelessWidget {
         ),
         SizedBox(height: safeBottom + 16),
       ],
+    );
+  }
+}
+
+/// Windows 应用音量条：调节本应用在系统「音量合成器」里的单独音量，
+/// 与 Windows 设置 → 声音 → 音量合成器中的应用音量实时双向同步。
+class _AppVolumeRow extends StatelessWidget {
+  const _AppVolumeRow({required this.player});
+
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<double>(
+        valueListenable: player.volumeListenable,
+        builder: (context, volume, _) {
+          final v = volume.clamp(0.0, 1.0).toDouble();
+          final icon = v <= 0.001
+              ? Icons.volume_off_rounded
+              : (v < 0.5
+                    ? Icons.volume_down_rounded
+                    : Icons.volume_up_rounded);
+          return SizedBox(
+            height: 32,
+            child: Row(
+              children: [
+                Icon(icon, size: 19, color: Colors.white.withValues(alpha: 0.7)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3.5,
+                      activeTrackColor: Colors.white.withValues(alpha: 0.92),
+                      inactiveTrackColor: Colors.white.withValues(alpha: 0.22),
+                      disabledActiveTrackColor: Colors.white24,
+                      thumbColor: Colors.white,
+                      overlayColor: Colors.white.withValues(alpha: 0.12),
+                      trackShape: const RoundedRectSliderTrackShape(),
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 5.5,
+                        elevation: 1,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 14,
+                      ),
+                    ),
+                    child: Slider(
+                      value: v,
+                      padding: EdgeInsets.zero,
+                      onChanged: player.setAppVolume,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${(v * 100).round()}%',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
