@@ -1,8 +1,33 @@
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widgets/page_transitions.dart';
+
+/// Windows 端统一使用的界面字体。
+///
+/// Flutter 在 Windows 上默认用 Segoe UI 渲染西文，中文再按字符回退到微软雅黑。
+/// 两套字体的字重档位对不上：Segoe UI 有 Semilight / Semibold，微软雅黑只有
+/// Light / Regular / Bold，于是 w500、w600 时同一行里的西文和中文会被匹配到
+/// 不同的粗细（例如「WiFi 下默认音质」里的 WiFi 明显比后面的中文粗一截），
+/// 看起来就是字形粗细忽轻忽重。Android 上西文 Roboto 与中文 Noto Sans CJK
+/// 字重一致，所以平板没有这个问题。
+///
+/// 这里在 Windows 上把整行文字都交给微软雅黑（它的西文字形与中文同一套设计），
+/// 其他平台仍用系统默认字体（Android 即 Roboto + Noto Sans CJK）。
+String? get platformFontFamily =>
+    (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+        ? 'Microsoft YaHei UI'
+        : null;
+
+/// Windows 字体回退链：优先「微软雅黑 UI」，再退回同族「微软雅黑」与 Segoe UI。
+const List<String> platformFontFallback = <String>[
+  'Microsoft YaHei UI',
+  'Microsoft YaHei',
+  'Segoe UI',
+];
 
 /// Apple Music 风格配色（播放页固定深色，不随外观设置变化）
 const kBg = Color(0xFF000000);
@@ -196,7 +221,12 @@ Color get mGlassEdge => _pal.glassEdge;
 double get mGlassShadowAlpha => _pal.glassShadowAlpha;
 
 ThemeData buildAppTheme() {
-  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
+  final base = ThemeData(
+    brightness: Brightness.dark,
+    useMaterial3: true,
+    fontFamily: platformFontFamily,
+    fontFamilyFallback: platformFontFallback,
+  );
   final scheme =
       ColorScheme.fromSeed(
         seedColor: kAccent,
@@ -238,7 +268,12 @@ ThemeData buildAppTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: const Color(0xFF3A3A3C),
-      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+      contentTextStyle: TextStyle(
+        color: Colors.white,
+        fontSize: 14,
+        fontFamily: platformFontFamily,
+        fontFamilyFallback: platformFontFallback,
+      ),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
@@ -273,7 +308,12 @@ ThemeData _buildMeiloXTheme({required bool dark}) {
     systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
     systemNavigationBarContrastEnforced: false,
   );
-  final base = ThemeData(brightness: brightness, useMaterial3: true);
+  final base = ThemeData(
+    brightness: brightness,
+    useMaterial3: true,
+    fontFamily: platformFontFamily,
+    fontFamilyFallback: platformFontFallback,
+  );
   final scheme =
       ColorScheme.fromSeed(
         seedColor: p.accent,
@@ -304,6 +344,8 @@ ThemeData _buildMeiloXTheme({required bool dark}) {
         color: p.text,
         fontSize: 17,
         fontWeight: FontWeight.w600,
+        fontFamily: platformFontFamily,
+        fontFamilyFallback: platformFontFallback,
       ),
     ),
     textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
@@ -329,7 +371,12 @@ ThemeData _buildMeiloXTheme({required bool dark}) {
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: dark ? const Color(0xFF3A3A3C) : const Color(0xFF2C2C2E),
-      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+      contentTextStyle: TextStyle(
+        color: Colors.white,
+        fontSize: 14,
+        fontFamily: platformFontFamily,
+        fontFamilyFallback: platformFontFallback,
+      ),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
@@ -352,11 +399,15 @@ ThemeData _buildMeiloXTheme({required bool dark}) {
         color: p.text,
         fontSize: 18,
         fontWeight: FontWeight.w700,
+        fontFamily: platformFontFamily,
+        fontFamilyFallback: platformFontFallback,
       ),
       contentTextStyle: TextStyle(
         color: p.text2,
         fontSize: 14,
         height: 1.5,
+        fontFamily: platformFontFamily,
+        fontFamilyFallback: platformFontFallback,
       ),
     ),
   );
