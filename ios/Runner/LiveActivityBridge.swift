@@ -1,5 +1,6 @@
 import ActivityKit
 import Flutter
+import Security
 import UIKit
 
 /// 把 Dart 侧的播放状态与当前歌词写入 iOS 实时活动（Live Activity），
@@ -109,7 +110,7 @@ final class LiveActivityBridge {
       lastError = ""
       return true
     } catch {
-      lastError = "\(error)"
+      lastError = describe(error)
       return false
     }
   }
@@ -145,9 +146,25 @@ final class LiveActivityBridge {
       lastError = ""
       return ["ok": true, "error": ""]
     } catch {
-      lastError = "\(error)"
+      lastError = describe(error)
       return ["ok": false, "error": lastError]
     }
+  }
+
+  /// 把 ActivityKit 的错误展开成可读文本（case 名 + 失败原因 + 恢复建议 + 错误域/码）。
+  private func describe(_ error: Error) -> String {
+    let ns = error as NSError
+    var parts: [String] = ["\(error)"]
+    let desc = ns.localizedDescription
+    if !desc.isEmpty && desc != "\(error)" { parts.append(desc) }
+    if let reason = ns.localizedFailureReason, !reason.isEmpty {
+      parts.append(reason)
+    }
+    if let suggestion = ns.localizedRecoverySuggestion, !suggestion.isEmpty {
+      parts.append(suggestion)
+    }
+    parts.append("domain=\(ns.domain) code=\(ns.code)")
+    return parts.joined(separator: " | ")
   }
 
   @MainActor
@@ -155,6 +172,7 @@ final class LiveActivityBridge {
     let info = ActivityAuthorizationInfo()
     var extensionFound = false
     var extensionVersion = ""
+    var extensionURL: URL?
     if let pluginsURL = Bundle.main.builtInPlugInsURL,
        let items = try? FileManager.default.contentsOfDirectory(
          at: pluginsURL,
@@ -164,6 +182,7 @@ final class LiveActivityBridge {
         guard let bundle = Bundle(url: item) else { continue }
         if (bundle.bundleIdentifier ?? "").hasSuffix(".LyricWidget") {
           extensionFound = true
+          extensionURL = item
           let short =
             bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
           let build =
@@ -189,6 +208,13 @@ final class LiveActivityBridge {
     let appInfo = Bundle.main.infoDictionary
     let appVersion =
       "\(appInfo?["CFBundleShortVersionString"] as? String ?? "?") (\(appInfo?["CFBundleVersion"] as? String ?? "?"))"
+    let mainSupports = (appInfo?["NSSupportsLiveActivities"] as? Bool) ?? false
+    let mainBundleId = Bundle.main.bundleIdentifier ?? "?"
+    let extBundleId =
+      extensionURL.flatMap { Bundle(url: $0)?.bundleIdentifier } ?? "?"
+    let mainProfile = describeProfile(in: Bundle.main.bundleURL)
+    let extProfile = extensionURL.map { describeProfile(in: $0) } ?? "-"
+    let extSignature = extensionURL.map { signatureStatus(of: $0) } ?? "-"
     return [
       "enabled": info.areActivitiesEnabled,
       "frequent": info.frequentPushesEnabled,
@@ -199,7 +225,71 @@ final class LiveActivityBridge {
       "appVersion": appVersion,
       "systemVersion": UIDevice.current.systemVersion,
       "lastError": lastError,
+      "mainSupports": mainSupports,
+      "mainBundleId": mainBundleId,
+      "extBundleId": extBundleId,
+      "mainProfile": mainProfile,
+      "extProfile": extProfile,
+      "extSignature": extSignature,
+      "currentAppId": currentApplicationIdentifier(),
     ]
+  }
+
+  /// 解析 bundle 内 `embedded.mobileprovision` 的摘要：application-identifier、到期时间、是否可调试。
+  private func describeProfile(in bundleURL: URL) -> String {
+    let url = bundleURL.appendingPathComponent("embedded.mobileprovision")
+    guard let data = try? Data(contentsOf: url) else { return "无描述文件" }
+    guard
+      let start = data.range(of: Data("<?xml".utf8)),
+      let end = data.range(of: Data("</plist>".utf8)),
+      start.lowerBound < end.upperBound
+    else { return "描述文件无法解析" }
+    let xml = data.subdata(in: start.lowerBound..<end.upperBound)
+    guard
+      let plist = try? PropertyListSerialization.propertyList(
+        from: xml,
+        options: [],
+        format: nil
+      ) as? [String: Any]
+    else { return "描述文件无法解析" }
+    let entitlements = plist["Entitlements"] as? [String: Any] ?? [:]
+    let appId = entitlements["application-identifier"] as? String ?? "?"
+    let getTask = (entitlements["get-task-allow"] as? Bool) ?? false
+    var expiry = "?"
+    if let date = plist["ExpirationDate"] as? Date {
+      let formatter = DateFormatter()
+      formatter.dateFormat = "MM-dd HH:mm"
+      expiry = formatter.string(from: date)
+    }
+    return "id=\(appId) 到期=\(expiry) 调试=\(getTask ? "是" : "否")"
+  }
+
+  /// 校验嵌套扩展的代码签名是否有效。
+  private func signatureStatus(of bundleURL: URL) -> String {
+    var staticCode: SecStaticCode?
+    let created = SecStaticCodeCreateWithPath(
+      bundleURL as CFURL,
+      SecCSFlags(),
+      &staticCode
+    )
+    guard created == errSecSuccess, let code = staticCode else {
+      return "无法读取(\(created))"
+    }
+    let status = SecStaticCodeCheckValidity(code, SecCSFlags(), nil)
+    if status == errSecSuccess { return "有效" }
+    return "无效(\(status))"
+  }
+
+  /// 当前进程实际生效的 application-identifier（系统按描述文件授予）。
+  private func currentApplicationIdentifier() -> String {
+    guard let task = SecTaskCreateFromSelf(nil) else { return "?" }
+    let value = SecTaskCopyValueForEntitlement(
+      task,
+      "application-identifier" as CFString,
+      nil
+    )
+    if let text = value as? String { return text }
+    return "?"
   }
 
   @MainActor

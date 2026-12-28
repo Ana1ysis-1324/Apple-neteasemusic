@@ -41,6 +41,7 @@ class LiveActivitySync {
   Timer? _debounce;
   bool _supported = false;
   String _lastPayload = '';
+  DateTime? _retryAfter;
 
   Future<void> _init() async {
     try {
@@ -69,6 +70,8 @@ class LiveActivitySync {
 
   void _push() {
     if (!_supported) return;
+    final retryAfter = _retryAfter;
+    if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return;
     final c = _controller;
     final song = c.current;
     if (song == null) return;
@@ -117,10 +120,14 @@ class LiveActivitySync {
   Future<void> _send(Map<String, Object> args) async {
     try {
       final ok = await _channel.invokeMethod<bool>('update', args);
-      if (ok != true) _lastPayload = '';
-    } catch (_) {
-      _lastPayload = '';
-    }
+      if (ok == true) {
+        _retryAfter = null;
+        return;
+      }
+    } catch (_) {}
+    // 请求失败（例如系统返回 unsupportedTarget）时放慢重试，避免每 3 秒刷一次。
+    _lastPayload = '';
+    _retryAfter = DateTime.now().add(const Duration(seconds: 12));
   }
 
   /// 读取原生侧诊断信息（系统开关、扩展是否内置、活动状态、最近错误）。

@@ -706,6 +706,20 @@ class _SettingsPageState extends State<SettingsPage> {
           final lastError = (data['lastError'] as String?) ?? '';
           final states = (data['states'] as String?) ?? '';
           final extVersion = (data['extensionVersion'] as String?) ?? '';
+          final mainSupports = data['mainSupports'] == true;
+          final mainBundleId = (data['mainBundleId'] as String?) ?? '?';
+          final extBundleId = (data['extBundleId'] as String?) ?? '?';
+          final mainProfile = (data['mainProfile'] as String?) ?? '?';
+          final extProfile = (data['extProfile'] as String?) ?? '?';
+          final extSignature = (data['extSignature'] as String?) ?? '?';
+          final currentAppId = (data['currentAppId'] as String?) ?? '?';
+          final extIdOk = extBundleId.startsWith('$mainBundleId.');
+          final extSigned = extSignature == '有效';
+          final profileId =
+              RegExp(r'id=([^ ]+)').firstMatch(extProfile)?.group(1) ?? '';
+          final extProfileOk =
+              profileId.endsWith(extBundleId) || profileId.endsWith('.*');
+          final unsupported = lastError.contains('unsupportedTarget');
 
           return AlertDialog(
             title: const Text('灵动岛歌词诊断'),
@@ -733,9 +747,28 @@ class _SettingsPageState extends State<SettingsPage> {
                         color: enabled ? null : mAccent,
                       ),
                       _diagRow(
+                        '主程序声明',
+                        mainSupports ? '已声明 NSSupportsLiveActivities' : '缺失',
+                        color: mainSupports ? null : mAccent,
+                      ),
+                      _diagRow('主程序包名', mainBundleId),
+                      _diagRow(
+                        '扩展包名',
+                        extBundleId,
+                        color: extIdOk ? null : mAccent,
+                      ),
+                      _diagRow(
                         '内置扩展',
                         extFound ? '已找到 $extVersion' : '未找到',
+                        color: extFound ? null : mAccent,
                       ),
+                      _diagRow(
+                        '扩展签名',
+                        extFound ? '$extSignature · $extProfile' : '-',
+                        color: extFound && extSigned ? null : mAccent,
+                      ),
+                      _diagRow('主程序签名', mainProfile),
+                      _diagRow('运行身份', currentAppId),
                       _diagRow(
                         '当前活动',
                         count == 0 ? '无' : '$count 个（$states）',
@@ -758,6 +791,27 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                       ],
+                      if (unsupported) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'unsupportedTarget：系统不认可本应用启动实时活动的资格。常见原因是重签时扩展没有一起签名，或扩展的描述文件不含扩展包名 / 与主程序 Team 不一致（对比上面的「扩展签名」「主程序签名」「包名」）。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: mAccent,
+                            height: 1.45,
+                          ),
+                        ),
+                      ] else if (extFound && (!extSigned || !extProfileOk)) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '扩展签名无效，或其描述文件不包含扩展包名，系统会拒绝加载扩展，灵动岛不会出现。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: mAccent,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
                       if (testResult != null) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -770,6 +824,24 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ],
                     ],
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _diagButton('显示测试卡片', runTest, primary: true),
+                        _diagButton('结束卡片', () async {
+                          final s = LiveActivitySync.instance;
+                          if (s != null) await s.endActivity();
+                          await refresh();
+                        }),
+                        _diagButton(
+                          '系统设置',
+                          () => LiveActivitySync.instance?.openSystemSettings(),
+                        ),
+                        _diagButton('刷新', refresh),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -779,28 +851,30 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: Text('关闭', style: TextStyle(color: mText2)),
               ),
-              TextButton(
-                onPressed: () async {
-                  final s = LiveActivitySync.instance;
-                  if (s != null) await s.endActivity();
-                  await refresh();
-                },
-                child: Text('结束卡片', style: TextStyle(color: mText2)),
-              ),
-              TextButton(
-                onPressed: () => LiveActivitySync.instance?.openSystemSettings(),
-                child: Text('系统设置', style: TextStyle(color: mText2)),
-              ),
-              TextButton(
-                onPressed: runTest,
-                child: Text(
-                  '显示测试卡片',
-                  style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
-                ),
-              ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _diagButton(String label, VoidCallback onTap, {bool primary = false}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: primary ? mAccent : mFill,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: primary ? Colors.white : mText,
+          ),
+        ),
       ),
     );
   }
