@@ -1,6 +1,6 @@
 # 音乐（Flutter 版）
 
-以 Apple Music 的界面风格为壳，登录网易云音乐账号，收听网易云音乐歌曲、同步歌单的跨平台 Flutter 应用。当前提供 **Android 安装包（APK）** 与 **Windows 桌面版（exe 免安装包）**：手机竖屏使用手机样式，平板横屏与 Windows 使用宽屏平板布局（左侧导航栏 + 右侧圆角内容区 + 居中迷你播放器，播放页左右分栏）。工程同时保留 iOS / Web / Linux 平台目录。
+以 Apple Music 的界面风格为壳，登录网易云音乐账号，收听网易云音乐歌曲、同步歌单的跨平台 Flutter 应用。当前提供 **Android 安装包（APK）**、**Windows 桌面版（exe 免安装包）** 与 **iOS 未签名 IPA（云端 macOS 构建）**：手机竖屏使用手机样式，平板横屏与 Windows 使用宽屏平板布局（左侧导航栏 + 右侧圆角内容区 + 居中迷你播放器，播放页左右分栏）。工程同时保留 iOS / Web / Linux 平台目录。
 
 > 面向个人学习与交流使用，音乐数据与账号登录来自网易云音乐官方网页接口，请支持正版音乐。
 
@@ -84,6 +84,12 @@
 3. 登录：在「资料库 → 登录 / 注册」中打开官方网页登录页（内置 WebView2），或使用同一弹层中的「手机号 + 短信验证码」登录。
 4. Windows 端音频由 `just_audio_media_kit`（libmpv）输出；系统均衡器仅 Android 可用，Windows 端均衡器页会显示提示。
 
+### iOS（未签名 IPA）
+
+1. 下载 Release 中的 `apple_music_netease-v1.7.1-ios-unsigned.ipa`（arm64，最低 iOS 15.0）。该包由 GitHub Actions 的 macOS runner 云端编译，**不含任何签名**，无法直接安装到未越狱的 iPhone。
+2. 在 Windows 上用 **爱思助手**（工具箱 → IPA 签名）或 **Sideloadly** / **AltStore**，用你自己的 Apple ID 对本 IPA 重签并安装（工具会自动登记设备 UDID）；免费 Apple ID 签名的应用有效期 7 天，过期需重签，同一账号同时最多 3 个自签应用。
+3. iOS 端与 Android 共用同一套 Dart 代码：`just_audio`（AVPlayer）播放、`audio_service` 提供锁屏 / 控制中心媒体控制（Info.plist 已声明 `UIBackgroundModes: audio` 后台播放）、`flutter_inappwebview`（WKWebView）用于官方网页登录；系统均衡器仅 Android 可用。
+
 ## 三、从源码构建
 
 环境要求：Flutter 3.50+（Dart 3.14+）、Android SDK（Platform 35/36、Build Tools、NDK、CMake）、JDK 17+。
@@ -102,7 +108,8 @@ flutter build apk --release
   # 产物：build/windows/x64/runner/Release/（含 apple_music_netease.exe、flutter_windows.dll、data/ 与插件 DLL，整个目录可直接分发）
   ```
   仓库提供 `.github/workflows/build-windows.yml`，推送到 `main` 或在 Actions 页面手动触发即可在 `windows-latest` 上自动构建并上传 zip 产物。
-- 其他平台：`flutter build ios` 需要 macOS + Xcode；`flutter build web` / `flutter build linux` 可直接使用（Linux 端未做专门适配）。
+- iOS（本机无 Mac 也可构建）：仓库提供 `.github/workflows/build-ios.yml`，在 `macos-latest` runner 上执行 `flutter build ios --release --no-codesign` 并打包未签名 IPA，推送到 `main`（改动 `lib/`、`ios/`、`pubspec.yaml` 等）或在 Actions 页面手动触发即可，产物在 Actions 的 `ios-unsigned-ipa` artifact 中下载；在 Mac 上可直接 `flutter build ios --release` / `flutter build ipa`。
+- 其他平台：`flutter build web` / `flutter build linux` 可直接使用（Linux 端未做专门适配）。
 
 ## 四、工程结构
 
