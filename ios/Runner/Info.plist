@@ -31,12 +31,6 @@
 	<array>
 		<string>audio</string>
 	</array>
-	<!-- 灵动岛 / 锁屏实时活动歌词（ActivityKit） -->
-	<key>NSSupportsLiveActivities</key>
-	<true/>
-	<!-- 歌词逐行切换需要较高频的活动刷新 -->
-	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
-	<true/>
 	<!-- 网易云图片 / 音频 CDN 存在 http 链接，允许明文网络请求（与 Android usesCleartextTraffic 对应） -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

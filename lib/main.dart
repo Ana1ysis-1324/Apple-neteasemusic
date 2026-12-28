@@ -13,7 +13,6 @@ import 'api/netease_client.dart';
 import 'app_scope.dart';
 import 'audio/audio_store.dart';
 import 'pages/root_shell.dart';
-import 'player/live_activity.dart';
 import 'player/media_session.dart';
 import 'player/player_controller.dart';
 import 'theme.dart';
@@ -86,8 +85,6 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('AudioService init failed: $e');
   }
-  // iOS 16.2+ 灵动岛 / 锁屏实时活动歌词（其它平台自动跳过）。
-  LiveActivitySync(player);
   player.onToast = (msg) {
     final m = rootMessengerKey.currentState;
     if (m == null) return;

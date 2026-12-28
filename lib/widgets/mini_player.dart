@@ -31,7 +31,7 @@ class MiniPlayerCapsule extends StatelessWidget {
 
   /// 内联紧凑进度 0（展开）→ 1（与导航圆钮、搜索圆钮并排的内联形态）。
   ///
-  /// 内联时隐藏下一首按钮与底部进度条，只保留封面、歌名歌手与播放 / 暂停，
+  /// 内联时隐藏下一首按钮，只保留封面、歌名歌手与播放 / 暂停，
   /// 对应 MeiloX 紧凑底栏里的迷你播放器形态。
   final double inline;
 
@@ -131,41 +131,6 @@ class MiniPlayerCapsule extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (p < 0.999)
-                  Positioned(
-                    left: 18,
-                    right: 18,
-                    bottom: 6,
-                    height: 2.5,
-                    child: Opacity(
-                      opacity: (1 - p).clamp(0.0, 1.0).toDouble(),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: ColoredBox(
-                          color: mText.withValues(alpha: 0.12),
-                          child: ValueListenableBuilder<Duration>(
-                            valueListenable: player.positionListenable,
-                            builder: (context, pos, _) {
-                              final durMs = player.duration.inMilliseconds;
-                              final f = durMs > 0
-                                  ? (pos.inMilliseconds / durMs).clamp(0.0, 1.0)
-                                  : 0.0;
-                              return Align(
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: f,
-                                  heightFactor: 1,
-                                  child: ColoredBox(
-                                    color: mText.withValues(alpha: 0.72),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -177,8 +142,8 @@ class MiniPlayerCapsule extends StatelessWidget {
 
 /// 平板横屏 / 桌面宽屏的悬浮横屏迷你播放器（高 64dp、最大宽 760dp）。
 ///
-/// 与手机胶囊同样使用白玻璃底，但横向排布封面、标题、进度条与
-/// 上一首 / 播放暂停 / 下一首，底部一条细进度线；整体点击进入播放页。
+/// 与手机胶囊同样使用白玻璃底，横向排布封面、标题与上一首 / 播放暂停 / 下一首，
+/// 不显示底部进度条（与 MeiloX 一致），整体点击进入播放页。
 class LandscapeMiniPlayerCapsule extends StatelessWidget {
   const LandscapeMiniPlayerCapsule({super.key});
 
@@ -214,7 +179,6 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
                     child: ListenableBuilder(
                       listenable: player,
                       builder: (context, _) {
-                        final durMs = player.duration.inMilliseconds;
                         return Stack(
                           fit: StackFit.expand,
                           children: [
@@ -288,41 +252,6 @@ class LandscapeMiniPlayerCapsule extends StatelessWidget {
                                     size: 24,
                                   ),
                                 ],
-                              ),
-                            ),
-                            Positioned(
-                              left: 18,
-                              right: 18,
-                              bottom: 6,
-                              height: 2.5,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: ColoredBox(
-                                  color: mText.withValues(alpha: 0.12),
-                                  child: ValueListenableBuilder<Duration>(
-                                    valueListenable: player.positionListenable,
-                                    builder: (context, pos, _) {
-                                      final f = durMs > 0
-                                          ? (pos.inMilliseconds / durMs).clamp(
-                                              0.0,
-                                              1.0,
-                                            )
-                                          : 0.0;
-                                      return Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: FractionallySizedBox(
-                                          widthFactor: f,
-                                          heightFactor: 1,
-                                          child: ColoredBox(
-                                            color: mText.withValues(
-                                              alpha: 0.72,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
                               ),
                             ),
                           ],
