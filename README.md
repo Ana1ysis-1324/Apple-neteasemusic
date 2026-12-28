@@ -6,10 +6,11 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.7.0.apk` 与 `apple_music_netease-v1.7.0-windows-x64.zip`）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（可直接下载 `apple_music_netease-v1.7.1.apk` 与 `apple_music_netease-v1.7.1-windows-x64.zip`）
 
 ## 一、已实现功能
 
+- **Windows 应用音量调节条（v1.7.1 新增）**：Windows 端新增**本应用独立音量**调节（只影响本应用，不改系统总音量）。宽屏播放页控制区下方有「喇叭图标 + 滑块 + 百分比」音量条，设置 → 播放 里也有 Windows 专属的「应用音量」行；底层通过原生通道调用 Core Audio `ISimpleAudioVolume` 读写本进程的音频会话，与 Windows「音量合成器」（`SndVol.exe`）/ 系统设置里该应用的单独音量是**同一份数据**——应用内拖动立即同步到系统，在系统音量合成器里拖动也会约 0.6 秒内回显到应用内滑条，双向实时同步。该音量独立于应用内的淡入淡出，只作用于 Windows 端本应用的音频输出；Android 端音量仍由系统媒体音量控制，不显示该滑条。
 - **MiSans 默认字体 & 首页推荐卡片扩充（v1.7.0 新增）**：应用内置 [MiSans](https://hyperos.mi.com/font)（小米开源字体，400 / 500 / 600 / 700 / 800 五档字重，`assets/fonts/` + `pubspec.yaml` 声明）作为全局默认字体，中英文同一套设计、字重齐全，修复 Windows 端原本 Segoe UI 西文 + 微软雅黑回退导致的**字重不一致、粗细不均**问题，Android / Windows 渲染统一。首页顶部推荐区从固定的「每日推荐 / 心动模式」两张卡片扩充为横向滑动列表（最多 17 张：每日推荐、心动模式、新歌速递、每日歌单 ×3、推荐歌单 ×3、排行榜 ×2、新碟上架 ×2、热门歌手 ×2、推荐播客 ×2，按登录 / 数据情况动态取舍），手机与宽屏共用同一列表；桌面端新增**鼠标滚轮横向滚动**与**鼠标左键拖拽滑动**（`HorizontalWheelScroll` + 自定义 `ScrollBehavior`），宽屏推荐卡保持 282×344。
 - **夜间模式 & 主题外观（v1.6.0 新增）**：默认**跟随系统**深浅色自动切换（系统切换深浅色时应用实时变化），也可在「设置 → 外观 → 主题外观」手动固定为浅色 / 深色（选择会本地持久化）。深色配色为纯黑背景 + `#1C1C1E` 卡片 + 白色文字，主界面全部页面、弹层、对话框、顶部 / 底部液态玻璃染色、应用背景光斑与状态栏图标都随外观切换；播放页继续保持固定的 Apple Music 深色风格。同时修复了播放页「歌曲信息」等弹窗在浅色界面下仍显示深色背景的问题（播放页内的弹层 / 弹窗统一改用当前应用外观主题）。
 - **歌曲本地缓存 & 离线下载（v1.5.0 新增）**：播放歌曲时自动把音频流缓存到应用私有目录（再次播放直接读本地文件，断网也能播放），播放过本地文件的歌曲会累计播放次数与最近播放时间。「设置 → 缓存与下载」可设置**缓存歌曲数量上限**（10 / 20 / 30 / 50 / 100 / 200 / 500 / 1000 首，默认 50），超出上限时自动清理旧缓存：优先删除只听过一次（`playCount <= 1`）的歌曲，再删听过多次的旧缓存，同一类里按最近播放时间从早到晚删除；设置页还会显示当前缓存 / 下载占用的歌曲数与空间，并可一键清除缓存或已下载歌曲。播放页封面右上角的「…」改为打开仿 MeiloX 的**更多操作弹层**（浅灰底 + 顶部圆钮 + 白色圆角列表），提供「添加到歌单」（列出我创建的歌单，weapi `/weapi/playlist/manipulate/tracks` 添加）、「查看播放队列」、「下载」（点击选择 标准 / 较高 / 高品质 / 无损 / Hi-Res，下载进度实时显示在弹层中，下载完成后离线可播且不受缓存上限影响）、「分享」（复制歌曲链接）、「歌曲信息」（歌名 / 歌手 / 专辑 / 时长 / ID / 本地状态 / 占用空间 / 播放次数）与「删除」（删除这首歌的本地下载与缓存）；宽屏播放页的歌曲信息行也加入了「…」入口。
@@ -53,7 +54,7 @@
 
 ### Android
 
-1. 下载 Release 中的 `apple_music_netease-v1.7.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.7.1.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -65,7 +66,7 @@
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.7.0`（versionCode 32）
+- 版本：`1.7.1`（versionCode 33）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -78,7 +79,7 @@
 
 ### Windows 桌面版
 
-1. 下载 Release 中的 `apple_music_netease-v1.7.0-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
+1. 下载 Release 中的 `apple_music_netease-v1.7.1-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
 2. 双击 `apple_music_netease.exe` 启动；界面直接使用宽屏平板横屏布局（左侧导航 + 右侧内容卡片，播放页左右分栏）。
 3. 登录：在「资料库 → 登录 / 注册」中打开官方网页登录页（内置 WebView2），或使用同一弹层中的「手机号 + 短信验证码」登录。
 4. Windows 端音频由 `just_audio_media_kit`（libmpv）输出；系统均衡器仅 Android 可用，Windows 端均衡器页会显示提示。

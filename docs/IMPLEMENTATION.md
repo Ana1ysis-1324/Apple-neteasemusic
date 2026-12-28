@@ -360,6 +360,13 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 - **深色细节**：`glass.dart` 的 `GlassStyles.clear / mini / bar` 改为按当前明暗返回不同 `GlassFinish`（深色为半透明深灰染色 + 更明显的投影），`GlassFallback`、`MeiloXTopGlass`、`GlassBarBackground` 的白色染色与高光边同步换成深色；`root_shell.dart` 的 `_AppBackdrop` 在深色下使用深灰黑渐变 + 低透明度彩色光斑，侧栏搜索 / 账号卡与选中透镜按明暗取半透明底色；`_Sidebar`、`_SidebarSearch`、`_SidebarAccount` 不再写死白色；歌单详情头部渐变在深色下改为封面主色深色渐变；图片描边统一用 `mHairline`，占位底色用 `mPlaceholder`。
 - **播放页弹窗配色修复**：`NowPlayingPage` 包裹在 `Theme(data: buildAppTheme())`（固定深色）中，从播放页弹出的 `showDialog` / `showModalBottomSheet` 会继承这个深色主题，导致浅色界面下「歌曲信息」对话框变成深色。v1.6.0 起 `showNowPlayingActions` 的弹层、删除确认 / 歌曲信息对话框、添加到歌单面板以及 `showQualityPickerSheet` 都用 `Theme(data: buildMeiloXTheme(), ...)` 包住，跟随当前应用外观（浅色白底黑字 / 深色黑底白字），与播放器本身始终保持深色互不影响。
 
+### 6.11 Windows 应用音量调节条（v1.7.1）
+
+- **原生通道**：新增 `windows/runner/app_volume.cpp/.h`，在 `flutter_window.cpp` 中注册 MethodChannel `com.applemusic.apple_music_netease/app_volume`，只暴露 `getVolume` 与 `setVolume` 两个方法（`runner/CMakeLists.txt` 增加 `ole32.lib`）。原生侧用 Core Audio（`IMMDeviceEnumerator` → 默认渲染设备 → `IAudioSessionManager2` → `IAudioSessionEnumerator`）遍历所有音频会话，按 `GetProcessId` 匹配当前进程 pid 找到本应用的 `ISimpleAudioVolume`，读写其主音量；`getVolume` 在找不到会话时返回空值，`setVolume` 返回是否写入成功。
+- **会话延迟创建**：应用启动后在没有播放音频前，系统不会为本进程创建音频会话，此时读取为空、写入失败。`PlayerController` 用 `_pendingAppVolume` 记住用户刚设定的目标音量，等会话出现后自动补写（`_pushAppVolume` 连续拖动时只写最新值）。
+- **Dart 桥接**：`lib/player/app_volume.dart` 的 `AppVolumeBridge` 封装通道（`isSupported` 仅 Windows 为真）；`PlayerController` 暴露 `appVolumeSupported`、`appVolume` 与 `volumeListenable`（界面监听它），`setAppVolume(double)` 立即更新界面并写入系统；仅 Windows 在构造时启动 600ms 定时轮询 `_pollAppVolume`，若系统侧音量与本地相差超过 0.005 则同步回界面，从而实现应用内与 Windows 音量合成器的双向同步。
+- **UI**：宽屏播放页控制区下方新增 `_AppVolumeRow`（喇叭图标随音量变化 + `Slider` 滑块 + 百分比，仅 Windows 显示，Android 等平台不显示）；设置 → 播放 分组新增 Windows 专属「应用音量」行 `_SettingVolumeRow`（标题 + 百分比 + 说明「与 Windows 音量合成器中的本应用音量保持同步」+ 滑块）。`SndVol.exe`（音量合成器）里拖动本应用滑条，应用内滑条约 0.6 秒内跟随；应用内拖动，系统合成器即时变化。
+
 ## 7. 图标与启动页
 
 - 应用图标使用用户提供的 432×432 白底黑色双音符图，按 Android 自适应图标规范拆层：
@@ -427,7 +434,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.0` / `versionCode 32`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.1` / `versionCode 33`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
