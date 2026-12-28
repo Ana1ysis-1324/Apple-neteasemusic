@@ -711,10 +711,9 @@ class _SettingsPageState extends State<SettingsPage> {
           final extBundleId = (data['extBundleId'] as String?) ?? '?';
           final mainProfile = (data['mainProfile'] as String?) ?? '?';
           final extProfile = (data['extProfile'] as String?) ?? '?';
-          final extSignature = (data['extSignature'] as String?) ?? '?';
-          final currentAppId = (data['currentAppId'] as String?) ?? '?';
+          final mainSigned = data['mainSigned'] == true;
+          final extSigned = data['extSigned'] == true;
           final extIdOk = extBundleId.startsWith('$mainBundleId.');
-          final extSigned = extSignature == '有效';
           final profileId =
               RegExp(r'id=([^ ]+)').firstMatch(extProfile)?.group(1) ?? '';
           final extProfileOk =
@@ -764,11 +763,22 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       _diagRow(
                         '扩展签名',
-                        extFound ? '$extSignature · $extProfile' : '-',
+                        extFound
+                            ? (extSigned ? '已签名' : '未签名（缺 _CodeSignature）')
+                            : '-',
                         color: extFound && extSigned ? null : mAccent,
                       ),
-                      _diagRow('主程序签名', mainProfile),
-                      _diagRow('运行身份', currentAppId),
+                      _diagRow(
+                        '扩展描述文件',
+                        extProfile,
+                        color: extFound && extProfileOk ? null : mAccent,
+                      ),
+                      _diagRow(
+                        '主程序签名',
+                        mainSigned ? '已签名' : '未签名',
+                        color: mainSigned ? null : mAccent,
+                      ),
+                      _diagRow('主程序描述文件', mainProfile),
                       _diagRow(
                         '当前活动',
                         count == 0 ? '无' : '$count 个（$states）',
@@ -794,7 +804,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       if (unsupported) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'unsupportedTarget：系统不认可本应用启动实时活动的资格。常见原因是重签时扩展没有一起签名，或扩展的描述文件不含扩展包名 / 与主程序 Team 不一致（对比上面的「扩展签名」「主程序签名」「包名」）。',
+                          'unsupportedTarget：系统不认可本应用启动实时活动的资格。常见原因是重签时扩展没有一起签名，或扩展的描述文件不含扩展包名 / 与主程序 Team 不一致（对比上面的「扩展签名」「扩展描述文件」「包名」）。',
                           style: TextStyle(
                             fontSize: 12,
                             color: mAccent,

@@ -1,6 +1,5 @@
 import ActivityKit
 import Flutter
-import Security
 import UIKit
 
 /// 把 Dart 侧的播放状态与当前歌词写入 iOS 实时活动（Live Activity），
@@ -214,7 +213,8 @@ final class LiveActivityBridge {
       extensionURL.flatMap { Bundle(url: $0)?.bundleIdentifier } ?? "?"
     let mainProfile = describeProfile(in: Bundle.main.bundleURL)
     let extProfile = extensionURL.map { describeProfile(in: $0) } ?? "-"
-    let extSignature = extensionURL.map { signatureStatus(of: $0) } ?? "-"
+    let mainSigned = hasCodeSignature(in: Bundle.main.bundleURL)
+    let extSigned = extensionURL.map { hasCodeSignature(in: $0) } ?? false
     return [
       "enabled": info.areActivitiesEnabled,
       "frequent": info.frequentPushesEnabled,
@@ -230,8 +230,8 @@ final class LiveActivityBridge {
       "extBundleId": extBundleId,
       "mainProfile": mainProfile,
       "extProfile": extProfile,
-      "extSignature": extSignature,
-      "currentAppId": currentApplicationIdentifier(),
+      "mainSigned": mainSigned,
+      "extSigned": extSigned,
     ]
   }
 
@@ -264,32 +264,12 @@ final class LiveActivityBridge {
     return "id=\(appId) 到期=\(expiry) 调试=\(getTask ? "是" : "否")"
   }
 
-  /// 校验嵌套扩展的代码签名是否有效。
-  private func signatureStatus(of bundleURL: URL) -> String {
-    var staticCode: SecStaticCode?
-    let created = SecStaticCodeCreateWithPath(
-      bundleURL as CFURL,
-      SecCSFlags(),
-      &staticCode
-    )
-    guard created == errSecSuccess, let code = staticCode else {
-      return "无法读取(\(created))"
-    }
-    let status = SecStaticCodeCheckValidity(code, SecCSFlags(), nil)
-    if status == errSecSuccess { return "有效" }
-    return "无效(\(status))"
-  }
-
-  /// 当前进程实际生效的 application-identifier（系统按描述文件授予）。
-  private func currentApplicationIdentifier() -> String {
-    guard let task = SecTaskCreateFromSelf(nil) else { return "?" }
-    let value = SecTaskCopyValueForEntitlement(
-      task,
-      "application-identifier" as CFString,
-      nil
-    )
-    if let text = value as? String { return text }
-    return "?"
+  /// 重签工具会在 bundle 内生成 `_CodeSignature/CodeResources`；没有则说明该 bundle 没被签名。
+  private func hasCodeSignature(in bundleURL: URL) -> Bool {
+    let marker = bundleURL
+      .appendingPathComponent("_CodeSignature")
+      .appendingPathComponent("CodeResources")
+    return FileManager.default.fileExists(atPath: marker.path)
   }
 
   @MainActor
