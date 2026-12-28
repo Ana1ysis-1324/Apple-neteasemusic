@@ -89,7 +89,7 @@
 1. 下载 Release 中的 `apple_music_netease-v1.7.1-ios-unsigned.ipa`（arm64，最低 iOS 15.0）。该包由 GitHub Actions 的 macOS runner 云端编译，**不含任何签名**，无法直接安装到未越狱的 iPhone。
 2. 在 Windows 上用 **爱思助手**（工具箱 → IPA 签名）或 **Sideloadly** / **AltStore**，用你自己的 Apple ID 对本 IPA 重签并安装（工具会自动登记设备 UDID）；免费 Apple ID 签名的应用有效期 7 天，过期需重签，同一账号同时最多 3 个自签应用。
 3. iOS 端与 Android 共用同一套 Dart 代码：`just_audio`（AVPlayer）播放、`audio_service` 提供锁屏 / 控制中心媒体控制（Info.plist 已声明 `UIBackgroundModes: audio` 后台播放）、`flutter_inappwebview`（WKWebView）用于官方网页登录；系统均衡器仅 Android 可用。
-4. **灵动岛 / 锁屏歌词**：播放歌曲后，歌名、歌手、当前歌词行（含翻译）与进度会同步到灵动岛（iPhone 14 Pro 及后续机型）和锁屏实时活动中（需 iOS 16.2+，并在系统设置中开启本应用的「实时活动」）。切歌、歌词行切换、暂停 / 继续时自动更新，进度约每 3 秒刷新一次；未加载歌词或纯音乐时显示「正在播放」与进度。最低系统仍为 iOS 15.0，低于 16.2 的设备不受影响、只是不显示实时活动。
+4. **灵动岛 / 锁屏歌词**：播放歌曲后，歌名、歌手、当前歌词行（含翻译）与进度会同步到灵动岛（iPhone 14 Pro 及后续机型）和锁屏实时活动中（需 iOS 16.2+，并在系统设置中开启本应用的「实时活动」）。切歌、歌词行切换、暂停 / 继续时自动更新，进度约每 3 秒刷新一次；当前歌词行按播放位置直接解析（前奏阶段先显示第一句），无歌词的纯音乐或歌词未加载时显示「正在播放」与进度。最低系统仍为 iOS 15.0，低于 16.2 的设备不受影响、只是不显示实时活动。
 
 ## 三、从源码构建
 
@@ -109,7 +109,7 @@ flutter build apk --release
   # 产物：build/windows/x64/runner/Release/（含 apple_music_netease.exe、flutter_windows.dll、data/ 与插件 DLL，整个目录可直接分发）
   ```
   仓库提供 `.github/workflows/build-windows.yml`，推送到 `main` 或在 Actions 页面手动触发即可在 `windows-latest` 上自动构建并上传 zip 产物。
-- iOS（本机无 Mac 也可构建）：仓库提供 `.github/workflows/build-ios.yml`，在 `macos-latest` runner 上执行 `flutter build ios --release --no-codesign` 并打包未签名 IPA，推送到 `main`（改动 `lib/`、`ios/`、`pubspec.yaml` 等）或在 Actions 页面手动触发即可，产物在 Actions 的 `ios-unsigned-ipa` artifact 中下载；在 Mac 上可直接 `flutter build ios --release` / `flutter build ipa`。其中 `ios/LyricWidget/` 是灵动岛 / 锁屏实时活动的 WidgetKit 扩展（`LyricWidgetExtension`，最低 iOS 16.2），构建时自动嵌入 `Runner.app/PlugIns/`；`ios/Runner/LiveActivityBridge.swift` 通过 MethodChannel `com.applemusic.apple_music_netease/live_activity` 接收 Dart 侧的播放状态与歌词。
+- iOS（本机无 Mac 也可构建）：仓库提供 `.github/workflows/build-ios.yml`，在 `macos-26-intel`（Intel x64，预装 Xcode 26）runner 上直接下载 Flutter 3.50.3 SDK 压缩包并执行 `flutter build ios --release --no-codesign`，打包未签名 IPA，推送到 `main`（改动 `lib/`、`ios/`、`pubspec.yaml` 等）或在 Actions 页面手动触发即可，产物在 Actions 的 `ios-unsigned-ipa` artifact 中下载；在 Mac 上可直接 `flutter build ios --release` / `flutter build ipa`。其中 `ios/LyricWidget/` 是灵动岛 / 锁屏实时活动的 WidgetKit 扩展（`LyricWidgetExtension`，最低 iOS 16.2），构建时自动嵌入 `Runner.app/PlugIns/`；`ios/Runner/LiveActivityBridge.swift` 通过 MethodChannel `com.applemusic.apple_music_netease/live_activity` 接收 Dart 侧的播放状态与歌词。
 - 其他平台：`flutter build web` / `flutter build linux` 可直接使用（Linux 端未做专门适配）。
 
 ## 四、工程结构
