@@ -46,7 +46,7 @@
 - **歌词（含沉浸式模式）**：按 MeiloX 参数实现——主歌词 28sp 粗体行高 1.2、翻译 18sp 粗体（原文下方 2dp、40% 透明度）、左侧统一内缩 28dp、每行上下 8dp + 行间 1dp；当前行纯白清晰，其余行随距离逐级高斯模糊（每远一行 sigma≈1.1dp，最多 4 行）并降为 30% 白，非当前行缩放 0.98（左下角锚点）；顶部 60dp 渐隐；当前行行顶固定在歌词视口顶部 48dp 并平滑跟随；手指滑动进入 5 秒浏览态（全部变清晰、亮度 55%、暂停跟随）；点击歌词跳转。
   - **沉浸式歌词**：歌词页播放中 5 秒无操作、或向下滑动歌词、或点击下方空白区域，底部进度条 / 时间 / 播放控制 / 工具栏整体下滑淡出，只剩头部信息和全屏歌词（歌词底部渐隐同步下移消失）；点击下方空白区域、向上滑动或点击任意歌词行可重新唤出控制栏。
 - **播放页**：点击大封面或底部歌词图标进入歌词页；播放中歌词页自动进入沉浸模式；点击头部缩略封面回到封面页；点击「…」打开「更多操作」弹层（添加到歌单 / 查看播放队列 / 下载 / 分享 / 歌曲信息 / 删除本地文件）；歌曲切换时背景、封面与信息同步刷新。
-- **图标**：Apple Music 风格白底黑色双音符图标，支持 Android 8+ 自适应图标（白色背景 + 黑色音符前景）与 Android 13+ 主题图标（monochrome）。
+- **图标**：Apple Music 风格白底黑色双音符图标，支持 Android 8+ 自适应图标（白色背景 + 黑色音符前景）与 Android 13+ 主题图标（monochrome）；iOS 端 AppIcon 由同一份前景按相同比例生成（白底、无圆角，圆角由系统遮罩），与 Android 桌面图标保持一致。
 - **备用音源解析**：官方接口拿不到播放地址时，用可配置的 Meting 兼容解析服务兜底（默认 `https://api.injahow.cn/meting/?server=netease&type=url&id={id}`），可在「设置」里开关或替换成自建地址。
 - **存取与风控**：`SharedPreferences` 保存 Cookie、资料、搜索历史、设置；内存缓存歌单 / 歌词 / 榜单 / 首页；接口请求串行排队 + 风控退避重试，`eapi` 加密通道自动兜底。
 
@@ -89,6 +89,7 @@
 1. 下载 Release 中的 `apple_music_netease-v1.7.1-ios-unsigned.ipa`（arm64，最低 iOS 15.0）。该包由 GitHub Actions 的 macOS runner 云端编译，**不含任何签名**，无法直接安装到未越狱的 iPhone。
 2. 在 Windows 上用 **爱思助手**（工具箱 → IPA 签名）或 **Sideloadly** / **AltStore**，用你自己的 Apple ID 对本 IPA 重签并安装（工具会自动登记设备 UDID）；免费 Apple ID 签名的应用有效期 7 天，过期需重签，同一账号同时最多 3 个自签应用。
 3. iOS 端与 Android 共用同一套 Dart 代码：`just_audio`（AVPlayer）播放、`audio_service` 提供锁屏 / 控制中心媒体控制（Info.plist 已声明 `UIBackgroundModes: audio` 后台播放）、`flutter_inappwebview`（WKWebView）用于官方网页登录；系统均衡器仅 Android 可用。
+4. **灵动岛 / 锁屏歌词**：播放歌曲后，歌名、歌手、当前歌词行（含翻译）与进度会同步到灵动岛（iPhone 14 Pro 及后续机型）和锁屏实时活动中（需 iOS 16.2+，并在系统设置中开启本应用的「实时活动」）。切歌、歌词行切换、暂停 / 继续时自动更新，进度约每 3 秒刷新一次；未加载歌词或纯音乐时显示「正在播放」与进度。最低系统仍为 iOS 15.0，低于 16.2 的设备不受影响、只是不显示实时活动。
 
 ## 三、从源码构建
 
@@ -108,7 +109,7 @@ flutter build apk --release
   # 产物：build/windows/x64/runner/Release/（含 apple_music_netease.exe、flutter_windows.dll、data/ 与插件 DLL，整个目录可直接分发）
   ```
   仓库提供 `.github/workflows/build-windows.yml`，推送到 `main` 或在 Actions 页面手动触发即可在 `windows-latest` 上自动构建并上传 zip 产物。
-- iOS（本机无 Mac 也可构建）：仓库提供 `.github/workflows/build-ios.yml`，在 `macos-latest` runner 上执行 `flutter build ios --release --no-codesign` 并打包未签名 IPA，推送到 `main`（改动 `lib/`、`ios/`、`pubspec.yaml` 等）或在 Actions 页面手动触发即可，产物在 Actions 的 `ios-unsigned-ipa` artifact 中下载；在 Mac 上可直接 `flutter build ios --release` / `flutter build ipa`。
+- iOS（本机无 Mac 也可构建）：仓库提供 `.github/workflows/build-ios.yml`，在 `macos-latest` runner 上执行 `flutter build ios --release --no-codesign` 并打包未签名 IPA，推送到 `main`（改动 `lib/`、`ios/`、`pubspec.yaml` 等）或在 Actions 页面手动触发即可，产物在 Actions 的 `ios-unsigned-ipa` artifact 中下载；在 Mac 上可直接 `flutter build ios --release` / `flutter build ipa`。其中 `ios/LyricWidget/` 是灵动岛 / 锁屏实时活动的 WidgetKit 扩展（`LyricWidgetExtension`，最低 iOS 16.2），构建时自动嵌入 `Runner.app/PlugIns/`；`ios/Runner/LiveActivityBridge.swift` 通过 MethodChannel `com.applemusic.apple_music_netease/live_activity` 接收 Dart 侧的播放状态与歌词。
 - 其他平台：`flutter build web` / `flutter build linux` 可直接使用（Linux 端未做专门适配）。
 
 ## 四、工程结构

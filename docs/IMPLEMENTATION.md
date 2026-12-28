@@ -367,6 +367,14 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 - **Dart 桥接**：`lib/player/app_volume.dart` 的 `AppVolumeBridge` 封装通道（`isSupported` 仅 Windows 为真）；`PlayerController` 暴露 `appVolumeSupported`、`appVolume` 与 `volumeListenable`（界面监听它），`setAppVolume(double)` 立即更新界面并写入系统；仅 Windows 在构造时启动 600ms 定时轮询 `_pollAppVolume`，若系统侧音量与本地相差超过 0.005 则同步回界面，从而实现应用内与 Windows 音量合成器的双向同步。
 - **UI**：宽屏播放页控制区下方新增 `_AppVolumeRow`（喇叭图标随音量变化 + `Slider` 滑块 + 百分比，仅 Windows 显示，Android 等平台不显示）；设置 → 播放 分组新增 Windows 专属「应用音量」行 `_SettingVolumeRow`（标题 + 百分比 + 说明「与 Windows 音量合成器中的本应用音量保持同步」+ 滑块）。`SndVol.exe`（音量合成器）里拖动本应用滑条，应用内滑条约 0.6 秒内跟随；应用内拖动，系统合成器即时变化。
 
+### 6.12 iOS 灵动岛 / 锁屏实时活动歌词（v1.7.1 补充）
+
+- **原生扩展**：新增 WidgetKit 扩展目标 `LyricWidgetExtension`（`ios/LyricWidget/`：`LyricActivityAttributes.swift`、`LyricLiveActivity.swift`、`LyricWidgetBundle.swift`、`Info.plist`），Bundle ID `com.applemusic.appleMusicNetease.LyricWidget`，最低 iOS 16.2。`ios/Runner.xcodeproj/project.pbxproj` 手工添加该 target、Sources / Resources / Frameworks 阶段、`Embed Foundation Extensions` 复制阶段（嵌入 `PlugIns/`）与 Runner 的 target 依赖；共享数据模型 `LyricActivityAttributes` 同时编入主目标与扩展目标。
+- **UI**：`ActivityConfiguration` 同时提供锁屏横幅（封面占位 + 歌名歌手 + 当前歌词行 / 翻译 + 进度条与时间）与灵动岛（紧凑态左侧音符、右侧圆环进度；展开态左侧封面占位、右侧播放状态、中间歌名歌手、底部当前歌词行 + 翻译 + 进度条）；主色与 App 一致（`#FA2D48`），锁屏卡片固定深色底 + 白字。
+- **主应用桥接**：`ios/Runner/LiveActivityBridge.swift` 注册 MethodChannel `com.applemusic.apple_music_netease/live_activity`（`isSupported` / `update` / `end`），用 `Activity.request` / `Activity.update` / `Activity.end` 管理实时活动，并在 `AppDelegate.didInitializeImplicitFlutterEngine` 中注册（`if #available(iOS 16.2, *)`）。`ios/Runner/Info.plist` 增加 `NSSupportsLiveActivities` 与 `NSSupportsLiveActivitiesFrequentUpdates`。
+- **Dart 同步**：`lib/player/live_activity.dart` 的 `LiveActivitySync` 在 `main.dart` 创建（仅 iOS 平台），监听 `PlayerController` 与 `currentListenable`，并每 3 秒刷新一次进度；250ms 防抖后把歌名、歌手、当前歌词行及翻译、播放状态、位置、时长推给原生，内容未变化不重复发送。仅 iOS 16.2+ 且系统允许实时活动时生效，其它平台自动跳过。
+- **限制**：未使用 App Group 共享封面（免费签名不支持该能力），灵动岛 / 锁屏内显示的是主题色渐变音符占位；系统会对实时活动更新频率做节流，歌词行切换通常能即时反映，进度条按 3 秒步进。
+
 ## 7. 图标与启动页
 
 - 应用图标使用用户提供的 432×432 白底黑色双音符图，按 Android 自适应图标规范拆层：
@@ -375,6 +383,7 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
   - `ic_launcher_monochrome.png`：单色层，供 Android 13+ 主题图标使用；
   - 传统圆角图标：从原图中心裁切 288×288，加 22.5% 圆角遮罩，输出 48 / 72 / 96 / 144 / 192 五套 `mipmap-*dpi/ic_launcher.png`；
   - `mipmap-anydpi-v26/ic_launcher.xml` 引用上面三层。
+- iOS 端 `ios/Runner/Assets.xcassets/AppIcon.appiconset/` 的全部尺寸由同一份 `ic_launcher_foreground.png` 前景生成：先在白底合成，再按 Android 传统图标中音符高度占比（68.75%）居中缩放为 1024×1024 母版，之后逐级缩小输出；所有 PNG 为不透明 RGB、无圆角（圆角由 iOS 自动遮罩），与 Android 桌面图标视觉一致。
 - 启动页与主题背景统一为黑色，避免冷启动时白屏闪烁。
 
 ---
@@ -447,4 +456,5 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 - v1.4.0：首页「每日歌单」依赖登录后的 weapi `/api/v1/discovery/recommend/resource`，接口受限时会静默隐藏该分区；发现页分类歌单依赖 eapi `/api/playlist/list`，受限时该分类显示空态；推荐播客直接用节目 `mainSong` 的歌曲 id 解析播放地址，极少数节目若不可播放会走备用解析 / 失败提示；
 - v1.6.0：播放页保持 Apple Music 固定深色界面，不跟随外观设置切换为浅色；主题切换只在设置页、主界面与二级页生效；
 - v1.5.0：歌曲缓存在播放开始后以后台 HTTP 流再下一次（与在线播放并行，首次播放会多消耗一份流量），后续播放直接使用本地文件；受版权 / 会员限制的歌曲在下载时自动降级音质，仍可能因接口限制无法下载；本地文件保存在应用私有目录，卸载应用会一并清除；
+- iOS 灵动岛 / 锁屏歌词（v1.7.1 补充）：依赖 ActivityKit，最低 iOS 16.2（灵动岛需 iPhone 14 Pro 及后续机型）；未签名 IPA 重签时扩展随主应用一起签名，免费 Apple ID 7 天有效；未使用 App Group，封面为占位图标；系统可能对高频更新节流；
 - 可继续完善的方向：后台播放与通知栏 / 锁屏控制（`audio_service`）、歌词逐字滚动（需要 YRC 格式与解码）、iOS 构建与签名、播放队列拖动排序；液态玻璃已改用 g1455 的片元着色器实现真正的折射 / 模糊 / 染色 / rim 高光（v1.1.2），v1.1.3 已把播放页进度刷新拆成局部重建（进度条单独监听位置与拖动）；后续可考虑用 g1455 的 `GlassTabBar` 做出带拖拽 / 放大透镜的底栏。
