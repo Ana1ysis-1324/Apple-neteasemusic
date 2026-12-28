@@ -17,13 +17,18 @@ import 'player_controller.dart';
 
 class LiveActivitySync {
   LiveActivitySync(this._controller) {
+    instance = this;
     if (!_platformSupported) return;
     _controller.addListener(_schedulePush);
     _controller.currentListenable.addListener(_schedulePush);
-    // 播放中定时刷新进度与歌词，避免只靠事件驱动导致进度条停滞。
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _schedulePush());
+    // 播放中定时刷新进度与歌词，避免只靠事件驱动导致进度条停滞；
+    // 尚未获得系统授权时顺带重试检测，用户去设置里打开后无需重启应用。
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
     unawaited(_init());
   }
+
+  /// 全局实例，供设置页的「灵动岛歌词诊断」使用。
+  static LiveActivitySync? instance;
 
   static const MethodChannel _channel = MethodChannel(
     'com.applemusic.apple_music_netease/live_activity',
@@ -46,6 +51,14 @@ class LiveActivitySync {
       // 原生通道未注册（iOS < 16.2）或实时活动被系统禁用。
       _supported = false;
     }
+  }
+
+  void _tick() {
+    if (!_supported) {
+      unawaited(_init());
+      return;
+    }
+    _schedulePush();
   }
 
   void _schedulePush() {
@@ -108,6 +121,45 @@ class LiveActivitySync {
     } catch (_) {
       _lastPayload = '';
     }
+  }
+
+  /// 读取原生侧诊断信息（系统开关、扩展是否内置、活动状态、最近错误）。
+  Future<Map<String, dynamic>> diagnose() async {
+    if (!_platformSupported) return {'error': '仅 iOS 支持实时活动'};
+    try {
+      final res = await _channel.invokeMethod<Map>('diagnose');
+      if (res == null) return {'error': '原生未返回诊断信息'};
+      return Map<String, dynamic>.from(res);
+    } catch (e) {
+      return {'error': '$e'};
+    }
+  }
+
+  /// 用固定内容请求一张测试卡片，区分「同步逻辑没触发」与「系统/扩展侧没显示」。
+  Future<Map<String, dynamic>> showTestActivity() async {
+    if (!_platformSupported) {
+      return {'ok': false, 'error': '仅 iOS 支持实时活动'};
+    }
+    try {
+      final res = await _channel.invokeMethod<Map>('test');
+      if (res == null) return {'ok': false, 'error': '原生未返回结果'};
+      return Map<String, dynamic>.from(res);
+    } catch (e) {
+      return {'ok': false, 'error': '$e'};
+    }
+  }
+
+  Future<void> endActivity() async {
+    if (!_platformSupported) return;
+    await _end();
+    _lastPayload = '';
+  }
+
+  Future<void> openSystemSettings() async {
+    if (!_platformSupported) return;
+    try {
+      await _channel.invokeMethod<void>('openSettings');
+    } catch (_) {}
   }
 
   Future<void> _end() async {

@@ -1,9 +1,12 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 
 import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../audio/audio_store.dart';
 import '../models.dart';
+import '../player/live_activity.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -612,6 +615,14 @@ class _SettingsPageState extends State<SettingsPage> {
                         _card(
                           child: Column(
                             children: [
+                              if (Platform.isIOS) ...[
+                                _SettingValueRow(
+                                  title: '灵动岛歌词诊断',
+                                  value: '查看状态',
+                                  onTap: _showLiveActivityDiagnostics,
+                                ),
+                                const _InsetDivider(),
+                              ],
                               const _AboutRow('版本', '1.7.1 (33)'),
                               const _InsetDivider(),
                               const _AboutRow('界面风格', 'MeiloX'),
@@ -643,6 +654,175 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+
+  /// iOS：查看灵动岛 / 锁屏实时活动的系统授权与运行状态，并可发一张测试卡片。
+  Future<void> _showLiveActivityDiagnostics() async {
+    final sync = LiveActivitySync.instance;
+    var data = <String, dynamic>{};
+    String? testResult;
+    var loading = true;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          Future<void> refresh() async {
+            if (sync == null) {
+              setLocal(() {
+                data = {'error': '同步服务尚未初始化'};
+                loading = false;
+              });
+              return;
+            }
+            final res = await sync.diagnose();
+            if (!ctx.mounted) return;
+            setLocal(() {
+              data = res;
+              loading = false;
+            });
+          }
+
+          Future<void> runTest() async {
+            if (sync == null) return;
+            setLocal(() => testResult = '正在请求…');
+            final res = await sync.showTestActivity();
+            if (!ctx.mounted) return;
+            setLocal(
+              () => testResult = res['ok'] == true
+                  ? '已请求测试卡片：请回到桌面看灵动岛，或锁屏看卡片。若这里显示成功但屏幕没有出现，说明扩展没能被系统加载（多为重签时扩展未签名）。'
+                  : '请求失败：${res['error'] ?? '未知错误'}',
+            );
+            await refresh();
+          }
+
+          if (loading && data.isEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (ctx.mounted) refresh();
+            });
+          }
+
+          final enabled = data['enabled'] == true;
+          final count = data['count'] is int ? data['count'] as int : 0;
+          final extFound = data['extensionFound'] == true;
+          final lastError = (data['lastError'] as String?) ?? '';
+          final states = (data['states'] as String?) ?? '';
+          final extVersion = (data['extensionVersion'] as String?) ?? '';
+
+          return AlertDialog(
+            title: const Text('灵动岛歌词诊断'),
+            content: SizedBox(
+              width: 300,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (data.containsKey('error'))
+                      Text(
+                        '${data['error']}',
+                        style: TextStyle(fontSize: 13, color: mText),
+                      )
+                    else if (loading)
+                      Text(
+                        '正在检测…',
+                        style: TextStyle(fontSize: 13, color: mText2),
+                      )
+                    else ...[
+                      _diagRow(
+                        '实时活动开关',
+                        enabled ? '已开启' : '未开启',
+                        color: enabled ? null : mAccent,
+                      ),
+                      _diagRow(
+                        '内置扩展',
+                        extFound ? '已找到 $extVersion' : '未找到',
+                      ),
+                      _diagRow(
+                        '当前活动',
+                        count == 0 ? '无' : '$count 个（$states）',
+                      ),
+                      _diagRow('系统版本', 'iOS ${data['systemVersion'] ?? '?'}'),
+                      _diagRow('应用版本', '${data['appVersion'] ?? '?'}'),
+                      _diagRow(
+                        '最近错误',
+                        lastError.isEmpty ? '无' : lastError,
+                        color: lastError.isEmpty ? null : mAccent,
+                      ),
+                      if (!enabled) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '系统没有允许本应用显示实时活动。请到 设置 → 音乐 → 实时活动 打开；若锁屏也不显示，再检查 设置 → 面容 ID 与密码 → 实时活动。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: mText2,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                      if (testResult != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          testResult!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: mText,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text('关闭', style: TextStyle(color: mText2)),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final s = LiveActivitySync.instance;
+                  if (s != null) await s.endActivity();
+                  await refresh();
+                },
+                child: Text('结束卡片', style: TextStyle(color: mText2)),
+              ),
+              TextButton(
+                onPressed: () => LiveActivitySync.instance?.openSystemSettings(),
+                child: Text('系统设置', style: TextStyle(color: mText2)),
+              ),
+              TextButton(
+                onPressed: runTest,
+                child: Text(
+                  '显示测试卡片',
+                  style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _diagRow(String label, String value, {Color? color}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 86,
+          child: Text(label, style: TextStyle(fontSize: 13, color: mText2)),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(fontSize: 13, color: color ?? mText, height: 1.35),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _sectionLabel(String s) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
