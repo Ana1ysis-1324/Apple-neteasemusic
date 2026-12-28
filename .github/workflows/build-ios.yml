@@ -1,0 +1,59 @@
+name: Build iOS (unsigned IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'ios/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build-ios.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    # 云端 macOS runner（Xcode + CocoaPods 预装），在 Windows 上即可触发与下载产物
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build iOS release (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *//; s/\+.*//')
+          mkdir -p Payload dist
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          # 未签名 IPA：Payload/Runner.app 压缩为 zip 并改后缀，后续在 Windows 上用
+          # 爱思助手 / Sideloadly / AltStore 以个人 Apple ID 重签后安装到设备。
+          zip -qry "dist/apple_music_netease-v${version}-ios-unsigned.ipa" Payload
+          rm -rf Payload
+          ls -la dist
+          shasum -a 256 dist/*.ipa
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+          retention-days: 14
