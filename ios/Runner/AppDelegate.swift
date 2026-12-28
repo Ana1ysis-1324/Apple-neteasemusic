@@ -12,5 +12,11 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // 灵动岛 / 锁屏实时活动歌词（仅 iOS 16.2+ 可用）
+    if #available(iOS 16.2, *) {
+      if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiveActivityBridge") {
+        LiveActivityBridge.shared.register(with: registrar.messenger())
+      }
+    }
   }
 }
