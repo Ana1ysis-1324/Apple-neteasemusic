@@ -50,6 +50,12 @@ struct LyricLiveActivity: Widget {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.white.opacity(0.6))
                 .lineLimit(1)
+              if !state.debug.isEmpty {
+                Text(state.debug)
+                  .font(.system(size: 10, weight: .medium, design: .monospaced))
+                  .foregroundStyle(.white.opacity(0.45))
+                  .lineLimit(1)
+              }
             } else {
               Text(state.lyric)
                 .font(.system(size: 17, weight: .semibold))
@@ -116,6 +122,12 @@ private struct LyricLockScreenView: View {
           .font(.system(size: 15, weight: .medium))
           .foregroundStyle(.white.opacity(0.6))
           .lineLimit(1)
+        if !state.debug.isEmpty {
+          Text(state.debug)
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.45))
+            .lineLimit(1)
+        }
       } else {
         Text(state.lyric)
           .font(.system(size: 18, weight: .semibold))

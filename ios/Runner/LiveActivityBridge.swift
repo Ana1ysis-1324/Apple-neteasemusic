@@ -44,7 +44,8 @@ final class LiveActivityBridge {
           translation: args["translation"] as? String ?? "",
           isPlaying: args["isPlaying"] as? Bool ?? false,
           position: positionMs / 1000.0,
-          duration: durationMs / 1000.0
+          duration: durationMs / 1000.0,
+          debug: args["debug"] as? String ?? ""
         )
         Task { @MainActor in
           let ok = await self.push(state)

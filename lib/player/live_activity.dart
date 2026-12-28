@@ -12,6 +12,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
+import 'lyric.dart';
 import 'player_controller.dart';
 
 class LiveActivitySync {
@@ -58,8 +59,7 @@ class LiveActivitySync {
     final c = _controller;
     final song = c.current;
     if (song == null) return;
-    final idx = c.lyricIndex;
-    final line = (idx >= 0 && idx < c.lyrics.length) ? c.lyrics[idx] : null;
+    final line = _resolveLine(c);
     final args = <String, Object>{
       'title': song.name,
       'artist': song.artistsText,
@@ -68,11 +68,37 @@ class LiveActivitySync {
       'isPlaying': c.playing && !c.loadingTrack,
       'positionMs': c.position.inMilliseconds,
       'durationMs': c.duration.inMilliseconds,
+      // 临时诊断字段：灵动岛拿不到歌词时直接显示，便于排查数据链路。
+      'debug': 'n=${c.lyrics.length} i=${c.lyricIndex} p=${c.position.inSeconds}',
     };
     final key = args.values.join('\u0001');
     if (key == _lastPayload) return;
     _lastPayload = key;
     unawaited(_send(args));
+  }
+
+  /// 按当前播放位置直接定位歌词行，不依赖控制器里的 `lyricIndex` 是否及时刷新。
+  /// 还没唱到第一句时先显示第一句，避免前奏阶段一直停在占位文案。
+  static LyricLine? _resolveLine(PlayerController c) {
+    final lines = c.lyrics;
+    if (lines.isEmpty) return null;
+    final ms = c.position.inMilliseconds;
+    var lo = 0;
+    var hi = lines.length - 1;
+    var idx = -1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (lines[mid].time.inMilliseconds <= ms) {
+        idx = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (idx < 0) idx = c.lyricIndex;
+    if (idx < 0) idx = 0;
+    if (idx >= lines.length) idx = lines.length - 1;
+    return lines[idx];
   }
 
   Future<void> _send(Map<String, Object> args) async {

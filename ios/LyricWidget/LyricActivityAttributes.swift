@@ -20,6 +20,8 @@ struct LyricActivityAttributes: ActivityAttributes {
     var position: Double
     /// 歌曲总时长（秒）。
     var duration: Double
+    /// 临时诊断信息（歌词行数 / 索引 / 播放秒数），仅在拿不到歌词时显示。
+    var debug: String = ""
 
     var progress: Double {
       guard duration > 0 else { return 0 }
