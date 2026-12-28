@@ -16,19 +16,29 @@ permissions:
 
 jobs:
   build-ios:
-    # 云端 macOS runner（Xcode + CocoaPods 预装），在 Windows 上即可触发与下载产物
-    runs-on: macos-latest
+    # arm64 macOS 托管 runner 近期容量紧张（排队 15 分钟拿不到机器会被取消），
+    # 改用 Intel x64 镜像（macos-26-intel，预装 Xcode 26），并直接下载 Flutter
+    # SDK 压缩包而不是 git clone，避免安装步骤卡住。
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.3
-          cache: true
+      - name: Install Flutter 3.50.3 (x64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_URL="https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_3.50.3-stable.zip"
+          MIRROR_URL="https://storage.flutter-io.cn/flutter_infra_release/releases/stable/macos/flutter_macos_3.50.3-stable.zip"
+          mkdir -p "$HOME/sdks"
+          if ! curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 -o /tmp/flutter.zip "$ZIP_URL"; then
+            echo "官方源下载失败，改用国内镜像"
+            curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 -o /tmp/flutter.zip "$MIRROR_URL"
+          fi
+          ls -lh /tmp/flutter.zip
+          unzip -q /tmp/flutter.zip -d "$HOME/sdks"
+          echo "$HOME/sdks/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Flutter pub get
         run: flutter pub get
