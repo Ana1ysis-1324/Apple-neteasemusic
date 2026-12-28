@@ -17,9 +17,7 @@ permissions:
 jobs:
   build-ios:
     # 云端 macOS runner（Xcode + CocoaPods 预装），在 Windows 上即可触发与下载产物
-    # macOS arm64 托管 runner 近期排队严重（15 分钟拿不到机器会被取消），
-    # 改用 Intel x64 镜像（同样预装 Xcode 26）更稳定。
-    runs-on: macos-26-intel
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: Checkout
