@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import com.applemusic.apple_music_netease.usb.UsbExclusiveManager
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,8 +20,12 @@ class MainActivity : AudioServiceFragmentActivity() {
         private const val DEVICE_CHANNEL = "com.applemusic.apple_music_netease/device"
     }
 
+    private var usbExclusive: UsbExclusiveManager? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // USB 独占输出（小尾巴直连）：枚举/授权 + 原生 UAC1/UAC2 等时传输驱动。
+        usbExclusive = UsbExclusiveManager(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // 给 Dart 侧提供当前网络类型，用于选择 WiFi / 流量的默认音质。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_CHANNEL)
             .setMethodCallHandler { call, result ->

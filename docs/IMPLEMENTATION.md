@@ -177,6 +177,60 @@
   - **界面（`lib/pages/equalizer_page.dart`）**：`mGrouped` 灰底 + 白圆角卡片，`MeiloXSliverHeader` 带返回键；三张卡片——开关（`Switch`）、预设（`Wrap` 胶囊，选中红底白字 160ms 过渡，点预设时若均衡器关着会顺手打开）、频段调节（5 列 `_BandColumn`：顶部 dB 数值胶囊、`SizedBox(height:176,width:48)` 内 `RotatedBox(quarterTurns: 3)` 旋转的 `Slider`（-12 ~ +12 dB、24 等分 1 dB 步进、红色轨道 + 白色圆滑块）、底部频率标签；未启用时 45% 透明并禁用拖动；卡片底部显示「当前预设 / 当前：自定义」与「重置」按钮）。设置页播放组新增「均衡器」一行（右侧显示 已关闭 / 预设名 / 自定义），点击 push 该页。
 - **WiFi / 流量默认音质（默认 `exhigh` / `standard`）**：`MainActivity` 新增 `com.applemusic.apple_music_netease/network` 方法通道，用 `ConnectivityManager` + `NetworkCapabilities` 返回当前网络类型（wifi / cellular / other）；`NetEaseClient.resolveTrack` 按网络类型选择 `wifiQuality` / `cellularQuality`（未登录固定 `standard`），从选定档位（`standard / higher / exhigh / lossless / hires`）开始逐档向下尝试 `songUrl`，某档无版权或权益不足时自动降级，仍失败才走备用解析；修改设置会清空播放地址缓存，下一首生效。设置页「播放」分组包含三个开关与两行音质选择（底部弹层展示 标准 / 较高 / 高品质 / 无损 / Hi-Res 及说明与选中勾）。
 
+### 5.3 USB 独占输出（v1.7.3 新增，Android，实验性）
+
+目标：外接 USB 解码耳放 / 小尾巴时绕过 Android 系统混音器（AudioFlinger 的采样率转换与软件混音），把解码后的 PCM 以 UAC1 / UAC2 等时传输直接送给 DAC。Android 官方没有通用的 USB 音频独占 API（Android 14 的 `MIXER_BEHAVIOR_BIT_PERFECT` 依赖 OEM HAL，AAudio 独占只作用于内置 DAC），因此采用用户态驱动方案。调研了 `cwuom/NeriPlayer`（GPL-3.0，libusb 驱动文档与算法）、`johnneerdael/usbdac`（GPL-3.0，需 GitHub Packages 凭据）与 `moss-apps/Flick`（MIT，Rust rusb）：最终在工程内基于 **libusb 1.0.27**（LGPL-2.1，源码在 `android/app/src/main/cpp/third_party/libusb/`，以独立 `libusb1_0.so` 动态库分发，满足 LGPL 可替换要求）自研 UAC1/UAC2 Type I PCM 驱动，不引入 GPL 依赖。
+
+**分层结构**
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| Dart 服务 | `lib/player/usb_audio.dart` | 全局单例 `usbAudio`：持久化开关（`usb_exclusive_enabled` / `usb_bit_perfect` / `usb_device_id`）、设备列表与授权、会话状态、位置通知、错误 / 完成事件流 |
+| Dart 接入 | `lib/player/player_controller.dart`、`lib/pages/settings_page.dart`、`lib/main.dart` | 播放前优先尝试 USB 引擎（失败自动回退 just_audio）；`play/pause/seek/next/prev/单曲循环/自动下一首` 双后端分支；设置页「USB 独占输出」分组、设备选择弹层与比特完美安全确认 |
+| MethodChannel | `com.applemusic.apple_music_netease/usb_control` | `isSupported / listDevices / requestPermission / open / play / pause / seek / stop` |
+| EventChannel | `com.applemusic.apple_music_netease/usb_events` | `devices / state / position / completed / error` 事件 |
+| Kotlin 管理层 | `android/app/src/main/kotlin/.../usb/UsbExclusiveManager.kt` | `UsbManager` 枚举音频类设备（接口类 `0x01`）、动态广播申请权限、热插拔广播、`MediaExtractor` + `MediaCodec` 同步解码、解码线程 / 缓冲背压 / 完成判定 / 音量跟随 |
+| JNI | `android/app/src/main/cpp/usb_audio_jni.cpp`、`UsbAudioNative.kt` | 通过 `RegisterNatives` 显式注册（避开包名下划线的 JNI 符号转义） |
+| 原生驱动 | `android/app/src/main/cpp/uac_driver.{h,cpp}` | libusb 包装 fd、描述符解析、时钟图、采样率协商、等时传输窗口、反馈时钟、环形缓冲、Kaiser 窗 sinc 重采样、PCM 打包 |
+
+**打开流程**（`UsbExclusiveManager.openInternal` → `uac_driver.cpp` `doOpen`）
+
+1. 停止旧会话（设置 `stop` 标志 → 取消传输 → 等事件线程回收在途传输，最多 3s；超时则保留会话与事件线程不释放，避免内核访问已释放缓冲）。
+2. `UsbManager.openDevice` 取 `UsbDeviceConnection.fileDescriptor`，libusb 先 `LIBUSB_OPTION_NO_DEVICE_DISCOVERY` 再 `libusb_init` + `libusb_wrap_sys_device`（libusb 不关闭外部 fd，由 Kotlin 在 `nativeClose` 之后关闭连接）。
+3. 遍历活动配置描述符：音频控制接口（`0x01/0x01`）解析 UAC2 输入/输出终端、Clock Source（`0x24/0x0A`）、Clock Selector（`0x24/0x0B`）、Clock Multiplier（`0x24/0x0C`）；音频流接口（`0x01/0x02`，`bInterfaceProtocol=0x20` 判定为 UAC2）逐备用设置解析 AS_GENERAL / FORMAT_TYPE（仅 PCM Type I，有效位 ≤ 子槽×8）、OUT 等时数据端点与显式反馈端点（IN + 等时 + 用途 `0x10`；UAC1 兼容 `bSynchAddress` 写法，多个反馈端点视为不可用）。
+4. 总线速度：`libusb_get_device_speed`，未知时按 `bcdUSB ≥ 3.0` 或存在高带宽等时端点推断高速，否则按全速；间隔数 `N = N0 >> (clamp(bInterval,1,16)-1)`（高速 8000，全速 1000）。
+5. 采样率支持判定：UAC1 按 FORMAT_TYPE 离散列表 / 连续区间，端点通用描述符 `0x25/0x01` 属性 bit0 表示可 SET_CUR；UAC2 沿终端时钟 ID 走时钟图（选择器用 GET_CUR `wValue=0x0B00` 读当前引脚，失败取引脚 1；倍频器按 1:1 近似），时钟源属性低 2 位为 `11` 可读写、`01` 只读（只读须 GET_CUR 等于目标）。端点容量要求 `ceil(rate/N) × 声道×子槽 ≤ 按帧对齐的 wMaxPacketSize`（含高带宽事务倍数）；异步端点必须有显式反馈。
+6. 尝试顺序：先「比特完美」尝试（源采样率、声道一致、位深 ≥ 源、带反馈或非异步），再普通模式按采样率列表（源采样率优先，其次同族最近速率，再其他）与候选得分（UAC2 基础 11000 / UAC1 10000，位深布局匹配、声道、同步方式加分）依次尝试。
+7. 协商：UAC1 先切备用设置再 SET_CUR（`bmRequestType=0x22, bRequest=0x01, wValue=0x0100, wIndex=端点号`，3 字节 LE）；UAC2 先置 0 号备用设置、对时钟源 SET_CUR（`0x21, 0x01, 0x0100, wIndex=控制接口 | 时钟ID<<8`，4 字节 LE）并回读（`GET_CUR 0x81`，5/10/20ms 重试最多 4 次），再切目标备用设置。回读失败时保留「未验证」状态继续（部分设备无可靠回读），回读不一致则拒绝该候选。成功后若 `outRate ≠ srcRate` 标记重采样。
+8. 初始化环形缓冲（源采样率 3 秒，上限 64 MiB）、重采样器（如需要）、传输窗口：有反馈 `p=clamp(N*8/1000,8,128)`、`c=16`；无反馈 `p=clamp(32*max(1,N/1000),32,128)`（高速再限制为不超过 8ms/传输）、`c=clamp(ceil(目标在途包数/p),8,16)`（全速无反馈 32 包 × 10 个传输 = 320ms，高速 64 包 × 16 个传输 = 128ms）。每个传输预分配 `p × 单包最大字节` 缓冲，等时包按顺序连续填入。
+
+**解码与数据流**（`UsbExclusiveManager.decodeLoop`）
+
+- `MediaExtractor` 支持 http(s)（附带网易云 `Referer` / `User-Agent` 请求头）与本地文件（缓存 / 下载的 `file://` 或路径）；`MediaCodec` 配置时优先请求 `KEY_PCM_ENCODING = ENCODING_PCM_FLOAT`，失败依次退回 16 位设置 → 默认输出。实际输出编码以 `outputFormat` / `INFO_OUTPUT_FORMAT_CHANGED` 为准，兼容 float32 / 16 位 / 8 位 / 24 位打包 / 32 位整型。
+- 解码线程把输出缓冲转换为 float32 交错 PCM，经 JNI `nativeWrite` 写入原生环形缓冲（`GetFloatArrayRegion` → `usbAudioWrite`）；缓冲超过 75% 时休眠 10ms 等待，实现背压。
+- 预缓冲达到 0.5 秒（或遇到 EOS）后调用 `nativePlay` 提交传输并启动事件线程；暂停时不取消传输，而是继续发送静音包（位置不推进），恢复只需清除暂停标志，避免取消 / 重新提交引起的爆音与句柄隔离问题。
+- 跳转（`seek`）：解码线程执行 `extractor.seekTo(ms, SEEK_TO_PREVIOUS_SYNC)` + `codec.flush()`（失败则 `reset/configure/start`），并调用 `nativeFlush(ms)` 清空环形缓冲、重置重采样器与调度相位、把位置基准设为 `ms`。
+- 完成判定：解码到 EOS 后环形缓冲排空并再等待 650ms（让在途 USB 传输中的 128~320ms 数据播完）才上报 `completed`，避免提前切歌裁掉结尾。
+- 音量：每 100ms 读取系统媒体音量（`STREAM_MUSIC`），普通模式以 `(cur/max)²` 作为软件增益写入原生；比特完美模式下系统媒体音量为 0 时静音、否则单位增益。切歌 / 中断时若设备拔出或传输失败（错误评分连续达到 8、提交失败、`LIBUSB_TRANSFER_NO_DEVICE`），通过事件流通知 Dart，`PlayerController._fallbackFromUsb` 从当前进度无缝回退 just_audio 并提示用户。
+
+**原生实时路径**（`uac_driver.cpp`）
+
+- **包调度**：无反馈使用整数余数 `r += fs; n = r/N; r %= N`，任意时刻与理想值误差 < 1 帧；显式反馈使用 Q32 相位累加 `phi += R; n = phi>>32; phi &= 0xFFFFFFFF`，更新速率不丢帧。
+- **反馈换算**：`R = round(v · N_src · 2^32 / (2^q · N))`（全速 `q=14, N_src=1000`，高速 `q=16, N_src=8000`；3 / 4 字节载荷均接受，高速 4 字节最高 4 位须为 0，全零 / 全一无效）。为兼容 32 位 ARM 不使用 `__int128`：约去公因子后用 64 位长除法计算整数与小数部分并四舍五入。多数厂商不按规范报告，先按标称值 `R0` 用 2 的幂次对齐（`[0.75R0, 1.5R0]` 区间，s ∈ [-8,8]）修正数量级，后续样本复用同一 s。
+- **速率估计**：5 样本窗口取上中位数，估计值 `R` 向中位数移动 `max(1, |m-R|>>2)`；反馈超过 300ms 未更新则清空窗口并退回标称速率，重新收到样本后需连续 3 个有效样本才再次启用；超过 300ms 的停滞自动恢复，不进入失败状态（简化了参考实现的完整状态机）。
+- **完成回调**：每个数据回调结算错误评分（全成功 -1，坏包 +坏包数+1，上限 8），随后在管道锁内为每个包取帧数、从环形缓冲取数并做格式转换、重新提交；取消 / 停止后不再重提。反馈端点使用 4 个各 8 包的 IN 等时传输，回调中逐包解析并重新提交。
+- **PCM 转换**：float32 → 16 位（×32768，截幅）/ 24 位（×8388608，3 字节子槽写 3 字节 LE，4 字节子槽符号扩展写入 4 字节 LE）/ 32 位（×2^31）；非比特完美模式乘以软件增益，比特完美模式保持样本不变（仅音量为 0 时整块清零）。
+- **重采样**：`fc = 0.48·min(1, f_out/f_in)`，单侧抽头 `L = clamp(ceil(32/(2fc)), 32, 320)`，Kaiser 窗（β=9）sinc 核，129 个相位行 + 相邻行差，运行时按相位线性插值；历史缓冲起始补 `L-1` 帧零，读取位置用 `int64 posNum`（单位 1/f_out 输入帧）推进，按 2048 帧批量裁剪历史；声道映射（单声道复制 / 立体声取平均 / 补零）在读环形缓冲时完成。
+- **环形缓冲**：源采样率浮点交错，容量 `min(64MiB, max(3 秒, ...))`；写入（解码线程）与读出（事件线程）用独立互斥锁，重采样 / 调度状态由 `pipelineMutex` 保护，`nativeFlush` 按同一加锁顺序清空。
+- **关闭**：`stopStream` 在提交锁内置停止标志 → 取消全部数据与反馈传输 → 事件线程等到在途计数归零退出（最多 3s）；超时则会话标记 `orphaned` 并由分离的事件线程以 `shared_ptr` 持有，句柄 / 缓冲不释放，防止内核回调访问已释放内存。
+
+**边界与已知限制**
+
+- 仅支持 Type I PCM 等时 OUT 端点；不处理 DSD / DoP、压缩音频流、隐式反馈端点（异步且无显式反馈的候选会被拒绝并回退系统输出）、Feature Unit 硬件音量（比特完美模式下的音量需用 DAC 自身按键调节）。
+- 不支持运行时热切换声道 / 格式，切歌通过关闭并重新打开会话实现（两次打开间隔 ≥ 120ms）。
+- 总线速度在旧内核无法获取时仅按 `bcdUSB` 与高带宽端点推断，极少数全速异步 DAC 可能被误判而回退系统输出。
+- 未在真实小尾巴上做实机协议验证（开发环境无 USB 音频设备），协议细节依据 USB Audio 规范、Linux `sound/usb` 与 NeriPlayer 文档实现；失败路径全部回退系统播放，不会导致无声。
+
 ## 6. 界面：MeiloX 浅色主界面 + 顶部/底部液态玻璃（v1.1.0 起）
 
 v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）；v1.1.6 接入 `audio_service` 系统媒体控制（见第 5 节）；v1.1.7 优化二级页全面屏侧滑 / 预测返回动画（见 6.3 节第 14 条）；v1.1.8 增加全局路由转场跟踪并在全部转场期间停用玻璃捕获（见 6.3 节第 15 条）；v1.1.9 按反馈恢复 1.1.7 的预测返回样式，改用转场快照加速并保留玻璃降级（见 6.3 节第 16 条）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
@@ -447,11 +501,18 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 ---
 
+### USB 独占输出的原生构建（v1.7.3）
+
+- `android/app/build.gradle.kts` 设置 `ndkVersion = "28.2.13676358"` 与 `externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }`，需要 NDK 28.2 与 CMake 3.22.1（Android SDK 默认组合）。
+- `CMakeLists.txt` 构建两个动态库：`usb1_0`（libusb 1.0.27 的 core / descriptor / hotplug / io / sync / strerror + `os/linux_usbfs.c`、`events_posix.c`、`threads_posix.c`、`linux_netlink.c`，使用 Android 版 `config.h`，`-fvisibility=hidden`；libusb 公共符号通过 `libusb.h` 的导出属性保持可见）与 `usb_audio`（`uac_driver.cpp` + `usb_audio_jni.cpp`，链接 `usb1_0` 与 `log`）。
+- 构建命令：`flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi`（或 `--target-platform android-arm,android-arm64` 构建通用包）。分包产物 `app-armeabi-v7a-release.apk`（约 49.4 MB，versionCode 1035）与 `app-arm64-v8a-release.apk`（约 51.7 MB，versionCode 2035），通用包 `app-release.apk`（72.2 MB，versionCode 35）；三者的 `lib/<abi>/` 均包含 `libusb1_0.so` 与 `libusb_audio.so`，`aapt2 dump badging` 确认 versionName `1.7.3`、minSdk 24。
+- 32 位 ARM 没有 `__int128`，反馈 Q32 换算改为 64 位长除法实现；`__attribute__((visibility("default")))` 仅导出 `JNI_OnLoad`，JNI 方法通过 `RegisterNatives` 绑定到 `com/applemusic/apple_music_netease/usb/UsbAudioNative`。
+
 ## 9. 测试与验证方式
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.2` / `versionCode 34`、最低 API 24、目标 API 36，以及自适应图标三层均已打包；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.3` / `versionCode 35`（分包 1035 / 2035）、最低 API 24、目标 API 36，以及自适应图标三层均已打包；v1.7.3 另确认 APK 内 `lib/arm64-v8a` 与 `lib/armeabi-v7a` 均包含 `libusb_audio.so` 与 `libusb1_0.so`，`llvm-nm` 确认 `JNI_OnLoad` 与 libusb 公共符号导出；
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
@@ -460,6 +521,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
+- v1.7.3：USB 独占输出（实验性）完成了原生编译与打包，但缺少真实小尾巴 / DAC 的协议实测；不保证兼容所有 UAC1/UAC2 设备，异常时自动回退系统输出；仅支持 PCM、不支持 DSD / 硬件音量控制，独占期间智能过渡与均衡器不生效；
 - 桌面端（v1.3.0）：Windows 已接入 `just_audio_media_kit`（libmpv）音频后端、WebView2 网页登录与手机号验证码备选登录，窗口与界面按平板横屏比例适配；系统媒体控制（`audio_service`）与系统均衡器（`AndroidEqualizer`）仅 Android 生效；Linux / macOS 仅完成 Dart 层适配，未构建验证；
 - v1.4.0：首页「每日歌单」依赖登录后的 weapi `/api/v1/discovery/recommend/resource`，接口受限时会静默隐藏该分区；发现页分类歌单依赖 eapi `/api/playlist/list`，受限时该分类显示空态；推荐播客直接用节目 `mainSong` 的歌曲 id 解析播放地址，极少数节目若不可播放会走备用解析 / 失败提示；
 - v1.6.0：播放页保持 Apple Music 固定深色界面，不跟随外观设置切换为浅色；主题切换只在设置页、主界面与二级页生效；

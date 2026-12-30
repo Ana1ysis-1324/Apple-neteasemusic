@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- USB 独占输出：外接 USB 音频解码设备（小尾巴 / DAC），非必需功能。 -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <application
         android:label="音乐"
         android:enableOnBackInvokedCallback="true"

@@ -16,7 +16,8 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.applemusic.apple_music_netease"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // 本机已安装的 NDK；USB 独占输出的原生驱动（libusb + UAC1/UAC2）用 CMake 编译。
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -47,6 +48,13 @@ android {
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
             }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 

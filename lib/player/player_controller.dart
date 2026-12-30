@@ -13,6 +13,7 @@ import '../audio/audio_store.dart';
 import '../models.dart';
 import 'app_volume.dart';
 import 'lyric.dart';
+import 'usb_audio.dart';
 
 enum RepeatMode { off, all, one }
 
@@ -28,6 +29,11 @@ class PlayerController extends ChangeNotifier {
     _equalizer = p.equalizer;
     api.addListener(_onApiChanged);
     _attachPlayer();
+    _usbActiveSignature = _usbSignature;
+    usbAudio.addListener(_onUsbServiceChanged);
+    usbAudio.positionListenable.addListener(_onUsbPosition);
+    _usbErrSub = usbAudio.errorStream.listen(_onUsbError);
+    _usbDoneSub = usbAudio.completedStream.listen((_) => _onUsbCompleted());
     unawaited(_initAudioSession());
     _scheduleEqSync();
     if (appVolumeSupported) {
@@ -182,6 +188,99 @@ class PlayerController extends ChangeNotifier {
 
   int _loadToken = 0;
   int _consecutiveFailures = 0;
+
+  // ==== USB 独占输出（Android 小尾巴直连） ====
+  /// 当前这首是否由 USB 独占引擎播放。
+  bool _usbActive = false;
+
+  /// USB 打开失败 / 传输中断后，下一次加载直接走系统输出，避免连续失败循环。
+  bool _suppressUsbOnce = false;
+
+  /// 上一次已处理的 USB 输出配置签名（off 或 "deviceId|bitPerfect"）。
+  String _usbActiveSignature = 'off';
+
+  /// 因切换输出后端而重载时的保护，避免重入。
+  bool _reloadingOutput = false;
+
+  StreamSubscription<Object?>? _usbErrSub;
+  StreamSubscription<Object?>? _usbDoneSub;
+
+  String get _usbSignature {
+    if (!usbAudio.ready) return 'off';
+    return '${usbAudio.selectedDeviceId}|${usbAudio.bitPerfect ? 1 : 0}';
+  }
+
+  bool get _usbWanted => !_suppressUsbOnce && usbAudio.ready;
+
+  void _toastUsb(String msg) {
+    onToast?.call(msg);
+  }
+
+  String _usbErrText(String code) {
+    if (code.contains('no_permission')) return '未获得 USB 设备授权';
+    if (code.contains('device_not_found')) return 'USB 设备已断开';
+    if (code.contains('device_removed')) return 'USB 设备已拔出';
+    if (code.contains('no_compatible_output_format')) return '小尾巴不支持可用的 PCM 格式';
+    if (code.contains('decoder_unavailable')) return '解码器不可用';
+    if (code.contains('no_audio_track')) return '音源中没有音频轨';
+    if (code.contains('not_audio_device')) return '所选设备不是 USB 音频设备';
+    if (code.contains('native_unavailable')) return '原生 USB 驱动不可用';
+    if (code.contains('transport_failed')) return 'USB 传输失败';
+    if (code.contains('decode_failed')) return '音频解码失败';
+    return code.isEmpty ? '未知错误' : code;
+  }
+
+  void _onUsbServiceChanged() {
+    final sig = _usbSignature;
+    if (sig == _usbActiveSignature) return;
+    _usbActiveSignature = sig;
+    _suppressUsbOnce = false;
+    if (current == null || loadingTrack || _reloadingOutput) return;
+    // 播放 / 暂停中切换了 USB 开关、设备或比特完美模式：保持进度与播放状态重载当前曲目。
+    final wasPlaying = _usbActive ? (playing || usbAudio.isPlaying) : _player.playing;
+    final pos = position;
+    _reloadingOutput = true;
+    unawaited(() async {
+      try {
+        await _loadCurrent(startAt: pos, autoplay: wasPlaying);
+      } finally {
+        _reloadingOutput = false;
+      }
+    }());
+  }
+
+  void _onUsbPosition() {
+    if (!_usbActive) return;
+    final p = usbAudio.positionListenable.value;
+    if (p != position) _onPosition(p);
+  }
+
+  void _onUsbError(String code) {
+    if (!_usbActive) return;
+    unawaited(_fallbackFromUsb('USB 输出中断（${_usbErrText(code)}），已切换为系统输出'));
+  }
+
+  void _onUsbCompleted() {
+    if (!_usbActive) return;
+    _handleCompleted();
+  }
+
+  Future<void> _fallbackFromUsb(String msg) async {
+    if (!_usbActive) return;
+    final pos = position;
+    final wasPlaying = playing || usbAudio.isPlaying;
+    _usbActive = false;
+    _suppressUsbOnce = true;
+    _usbActiveSignature = _usbSignature;
+    if (msg.isNotEmpty) _toastUsb(msg);
+    unawaited(usbAudio.stop().catchError((Object _) {}));
+    if (current == null) {
+      playing = false;
+      notifyListeners();
+      return;
+    }
+    await _loadCurrent(startAt: pos, autoplay: wasPlaying);
+  }
 
   Song? get current =>
       (index >= 0 && index < queue.length) ? queue[index] : null;
@@ -526,7 +625,7 @@ class PlayerController extends ChangeNotifier {
 
   /// 歌曲进入结尾窗口时提前解析并加载下一首，启动双播放器交叉淡化。
   void _maybeStartCrossfade(Duration p) {
-    if (!api.smartTransition) return;
+    if (!api.smartTransition || _usbActive) return;
     if (!playing || loadingTrack || _ducked) return;
     if (_crossfading || _xfadePreparing) return;
     if (queue.isEmpty || duration <= const Duration(seconds: 6)) return;
@@ -549,6 +648,7 @@ class PlayerController extends ChangeNotifier {
         loadToken != _loadToken ||
         !playing ||
         !api.smartTransition ||
+        _usbActive ||
         queue.isEmpty ||
         nextIdx >= queue.length;
 
@@ -778,6 +878,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> playQueue(List<Song> songs, {int start = 0}) async {
     if (songs.isEmpty) return;
     _abortCrossfade();
+    _suppressUsbOnce = false;
     queue = List<Song>.of(songs);
     index = start.clamp(0, queue.length - 1);
     _consecutiveFailures = 0;
@@ -786,15 +887,20 @@ class PlayerController extends ChangeNotifier {
     await _loadCurrent();
   }
 
-  Future<void> _loadCurrent() async {
+  Future<void> _loadCurrent({Duration? startAt, bool? autoplay}) async {
     final song = current;
     if (song == null) return;
+    final startPos = startAt ?? Duration.zero;
+    final shouldPlay = autoplay ?? true;
+    final hadUsb = _usbActive;
+    _usbActive = false;
     _abortCrossfade();
     _cancelFade();
     _pendingFadeInMs = null;
     final token = ++_loadToken;
     // 正在出声时切歌（手动下一首 / 列表点歌）：先快速淡出，避免声音被硬切。
-    if (api.fadeEnabled &&
+    if (!hadUsb &&
+        api.fadeEnabled &&
         _player.playing &&
         !_crossfading &&
         _player.processingState == ProcessingState.ready) {
@@ -816,8 +922,8 @@ class PlayerController extends ChangeNotifier {
     loadingTrack = true;
     playing = false;
     buffering = false;
-    position = Duration.zero;
-    positionListenable.value = Duration.zero;
+    position = startPos;
+    positionListenable.value = startPos;
     duration = Duration.zero;
     lyrics = [];
     lyricIndex = -1;
@@ -840,6 +946,18 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       _onPlaybackFailure(song, '《${song.name}》暂无可用音源');
       return;
+    }
+
+    // 优先尝试 USB 独占输出（小尾巴直连）；不可用时回退系统播放器。
+    if (_usbWanted) {
+      final usbOk = await _startUsbPlayback(song, src, token, startPos, shouldPlay);
+      if (token != _loadToken) return;
+      if (usbOk) return;
+    }
+    if (hadUsb || usbAudio.runtimeState == 'playing' || usbAudio.runtimeState == 'paused' || usbAudio.runtimeState == 'opening') {
+      try {
+        await usbAudio.stop();
+      } catch (_) {}
     }
 
     try {
@@ -877,6 +995,23 @@ class PlayerController extends ChangeNotifier {
         _pendingFadeInMs = null;
         return;
       }
+      if (startPos > Duration.zero) {
+        try {
+          await _player.seek(startPos);
+        } catch (_) {}
+        if (token != _loadToken) return;
+      }
+      if (!shouldPlay) {
+        _pendingFadeInMs = null;
+        _cancelFade();
+        _volume = 1;
+        _setVol(_player, 1);
+        loadingTrack = false;
+        playing = false;
+        notifyListeners();
+        _recordPlay(song, src);
+        return;
+      }
       if (fadeMs > 0) _armFadeIn(token);
       notifyListeners();
       _recordPlay(song, src);
@@ -896,6 +1031,75 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       _onPlaybackFailure(song, '《${song.name}》播放失败');
     }
+  }
+
+  /// 用 USB 独占引擎打开当前曲目。成功返回 true；失败时提示并回退系统输出。
+  Future<bool> _startUsbPlayback(
+    Song song,
+    TrackSource src,
+    int token,
+    Duration startPos,
+    bool shouldPlay,
+  ) async {
+    final dev = usbAudio.selectedDevice;
+    if (dev == null) return false;
+    if (!dev.hasPermission) {
+      var granted = false;
+      try {
+        granted = await usbAudio.requestPermission(dev.id);
+      } catch (_) {}
+      if (token != _loadToken) return false;
+      if (!granted) {
+        _suppressUsbOnce = true;
+        _toastUsb('未获得 USB 设备授权，已回退系统输出');
+        return false;
+      }
+    }
+    final isLocal = src.source == 'local';
+    final headers = isLocal
+        ? null
+        : <String, String>{
+            if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+            'User-Agent': kUserAgent,
+          };
+    Map<String, dynamic> res;
+    try {
+      res = await usbAudio.open(
+        deviceId: dev.id,
+        url: src.url,
+        headers: headers,
+        startMs: startPos.inMilliseconds,
+        bitPerfect: usbAudio.bitPerfect,
+      );
+    } catch (e) {
+      res = {'ok': false, 'error': e.toString()};
+    }
+    if (token != _loadToken) {
+      unawaited(usbAudio.stop().catchError((Object _) {}));
+      return false;
+    }
+    if (res['ok'] != true) {
+      final err = (res['error'] ?? '').toString();
+      _suppressUsbOnce = true;
+      _toastUsb('USB 独占输出不可用（${_usbErrText(err)}），已回退系统输出');
+      return false;
+    }
+    _usbActive = true;
+    qualityLevel = src.level;
+    loadingTrack = false;
+    _consecutiveFailures = 0;
+    playing = shouldPlay;
+    buffering = false;
+    final ms = (res['durationMs'] as num?)?.toInt() ?? 0;
+    duration = Duration(milliseconds: ms > 0 ? ms : 0);
+    position = startPos;
+    positionListenable.value = startPos;
+    notifyListeners();
+    _recordPlay(song, src);
+    if (!shouldPlay) {
+      unawaited(usbAudio.pause().catchError((Object _) {}));
+    }
+    return true;
   }
 
   /// 均衡器导致加载失败时的降级：改用不带 [AudioPipeline] 的普通播放器。
@@ -1002,8 +1206,15 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     if (repeatMode == RepeatMode.one) {
-      _player.seek(Duration.zero);
-      unawaited(_player.play());
+      if (_usbActive) {
+        unawaited(() async {
+          await usbAudio.seek(Duration.zero);
+          if (playing) await usbAudio.play();
+        }());
+      } else {
+        _player.seek(Duration.zero);
+        unawaited(_player.play());
+      }
       return;
     }
     final hasNext =
@@ -1014,6 +1225,7 @@ class PlayerController extends ChangeNotifier {
       playing = false;
       position = duration;
       positionListenable.value = duration;
+      if (_usbActive) unawaited(usbAudio.pause().catchError((Object _) {}));
       notifyListeners();
     }
   }
@@ -1033,7 +1245,8 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> toggle() async {
     if (current == null || loadingTrack) return;
-    if (_player.playing) {
+    final isPlaying = _usbActive ? (playing || usbAudio.isPlaying) : _player.playing;
+    if (isPlaying) {
       await pause();
     } else {
       await play();
@@ -1044,6 +1257,19 @@ class PlayerController extends ChangeNotifier {
   ///
   /// 与 [toggle] 不同：本来就处于播放状态时直接返回，不做暂停。
   Future<void> play() async {
+    if (_usbActive) {
+      if (current == null || loadingTrack || playing) return;
+      if (usbAudio.runtimeState == 'completed') {
+        await usbAudio.seek(Duration.zero);
+        position = Duration.zero;
+        positionListenable.value = Duration.zero;
+        lyricIndex = _indexFor(Duration.zero);
+      }
+      playing = true;
+      notifyListeners();
+      await usbAudio.play();
+      return;
+    }
     if (current == null || loadingTrack || _player.playing) return;
     final st = _player.processingState;
     // 音源尚未加载（idle）时交给正常的加载流程，不在这里强行 play。
@@ -1076,6 +1302,14 @@ class PlayerController extends ChangeNotifier {
 
   /// 暂停播放（供系统媒体控制调用）。开启音乐淡入淡出时先淡出再暂停。
   Future<void> pause() async {
+    if (_usbActive) {
+      if (!playing && !usbAudio.isPlaying) return;
+      _pendingFadeInMs = null;
+      playing = false;
+      notifyListeners();
+      await usbAudio.pause();
+      return;
+    }
     if (!_player.playing) return;
     // 交叉淡化过程中暂停：先完成切换再暂停下一首，避免停在两首混音状态。
     if (_crossfading) _finishCrossfade();
@@ -1104,7 +1338,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// 已缓冲位置，供系统媒体进度条显示。
-  Duration get bufferedPosition => _player.bufferedPosition;
+  Duration get bufferedPosition =>
+      _usbActive ? position : _player.bufferedPosition;
 
   Future<void> next() async {
     if (queue.isEmpty) return;
@@ -1164,6 +1399,10 @@ class PlayerController extends ChangeNotifier {
     positionListenable.value = d;
     lyricIndex = _indexFor(d);
     notifyListeners();
+    if (_usbActive) {
+      await usbAudio.seek(d);
+      return;
+    }
     try {
       await _player.seek(d);
     } catch (_) {}
@@ -1257,6 +1496,11 @@ class PlayerController extends ChangeNotifier {
     _cancelFade();
     _abortCrossfade();
     api.removeListener(_onApiChanged);
+    usbAudio.removeListener(_onUsbServiceChanged);
+    usbAudio.positionListenable.removeListener(_onUsbPosition);
+    _usbErrSub?.cancel();
+    _usbDoneSub?.cancel();
+    if (_usbActive) unawaited(usbAudio.stop().catchError((Object _) {}));
     for (final s in _subs) {
       s.cancel();
     }

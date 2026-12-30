@@ -6,6 +6,7 @@ import '../audio/audio_store.dart';
 import '../models.dart';
 import '../perf_mode.dart';
 import '../player/player_controller.dart';
+import '../player/usb_audio.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
@@ -42,7 +43,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = AppScope.of(context);
-    _listenable ??= Listenable.merge([scope.api, scope.store]);
+    _listenable ??= Listenable.merge([scope.api, scope.store, usbAudio]);
     if (!_inited) {
       final api = scope.api;
       _fallback = api.fallbackEnabled;
@@ -145,6 +146,74 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (picked == null || picked == current) return;
     await appTheme.setMode(picked);
+  }
+
+  Future<void> _toggleUsbBitPerfect(bool v) async {
+    if (v) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('开启比特完美模式？'),
+          content: const Text(
+            '比特完美模式不施加软件音量与淡入淡出，耳机会以满幅输出（系统媒体音量为 0 时静音）。\n\n'
+            '请先调低小尾巴的硬件音量或系统媒体音量，避免音量过大损伤听力与设备。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('仍要开启'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await usbAudio.setBitPerfect(v);
+    if (mounted) {
+      showToast(context, v ? '已开启比特完美模式' : '已关闭比特完美模式');
+    }
+  }
+
+  Future<void> _pickUsbDevice() async {
+    await usbAudio.refreshDevices();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _UsbDeviceSheet(selectedId: usbAudio.selectedDeviceId),
+    );
+    if (picked == null || !mounted) return;
+    if (picked == '__refresh__') {
+      await _pickUsbDevice();
+      return;
+    }
+    if (picked == '__none__') {
+      await usbAudio.selectDevice(null);
+      if (mounted) showToast(context, '已切换为系统音频输出');
+      return;
+    }
+    UsbDeviceEntry? dev;
+    for (final d in usbAudio.devices) {
+      if (d.id == picked) {
+        dev = d;
+        break;
+      }
+    }
+    if (dev == null) return;
+    if (!dev.hasPermission) {
+      final granted = await usbAudio.requestPermission(dev.id);
+      if (!granted) {
+        if (mounted) showToast(context, '未获得 USB 设备授权');
+        return;
+      }
+    }
+    await usbAudio.selectDevice(dev.id);
+    if (mounted) showToast(context, '已选择 ${dev.name}');
   }
 
   Future<void> _pickPerfMode() async {
@@ -385,6 +454,63 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ),
                         ),
+                        if (usbAudio.supported) ...[
+                          _sectionLabel('USB 独占输出'),
+                          _card(
+                            child: Column(
+                              children: [
+                                _SettingSwitch(
+                                  title: 'USB 独占输出（小尾巴直连）',
+                                  desc: '绕过系统混音，把音频直接发给外接 USB 解码耳放 / 小尾巴（需 Android 7.0+）',
+                                  value: usbAudio.enabled,
+                                  onChanged: (v) async {
+                                    await usbAudio.setEnabled(v);
+                                    if (v) await usbAudio.refreshDevices();
+                                    if (mounted) {
+                                      showToast(
+                                        context,
+                                        v
+                                            ? '已开启 USB 独占输出，播放时优先使用 USB 设备'
+                                            : '已关闭 USB 独占输出，恢复系统音频输出',
+                                      );
+                                    }
+                                  },
+                                ),
+                                if (usbAudio.enabled) ...[
+                                  const _InsetDivider(),
+                                  _SettingValueRow(
+                                    title: '输出设备',
+                                    value:
+                                        usbAudio.selectedDevice?.name ??
+                                        '选择小尾巴 / DAC',
+                                    onTap: _pickUsbDevice,
+                                  ),
+                                  const _InsetDivider(),
+                                  _SettingSwitch(
+                                    title: '比特完美模式（实验性）',
+                                    desc:
+                                        '保持源采样率与位深，关闭软件音量与淡入淡出；请先调低小尾巴的硬件音量再开启',
+                                    value: usbAudio.bitPerfect,
+                                    onChanged: _toggleUsbBitPerfect,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            child: Text(
+                              usbAudio.enabled
+                                  ? '状态：${usbAudio.statusText}。\n播放时自动使用 USB 独占输出；设备不在线、格式不兼容或传输中断时会自动回退系统音频。独占输出仅支持 UAC1/UAC2 的 PCM 等时传输，开启后智能过渡与均衡器不生效。'
+                                  : '把小尾巴 / USB 解码耳放插入手机后开启，并在上方选择输出设备。支持 UAC1 / UAC2 的 PCM 立体声输出。',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: mText2,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ],
                         _sectionLabel('播放'),
                         _card(
                           child: Column(
@@ -1235,6 +1361,179 @@ class _CacheLimitSheet extends StatelessWidget {
                     ),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UsbDeviceSheet extends StatelessWidget {
+  const _UsbDeviceSheet({required this.selectedId});
+
+  final String? selectedId;
+
+  @override
+  Widget build(BuildContext context) {
+    watchAppTheme(context);
+    final devices = usbAudio.devices;
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: mCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.only(top: 8, bottom: 10),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: mText3,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '选择 USB 输出设备',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: mText,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  '把小尾巴 / USB 解码耳放插入手机后会自动出现；首次使用需要授权。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                ),
+              ),
+              if (devices.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 18,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.usb_off_rounded, size: 22, color: mText3),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '未检测到 USB 音频设备，请确认已通过 OTG 连接小尾巴 / DAC',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: mText2,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              for (final d in devices)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(d.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.headphones_rounded, size: 22, color: mAccent),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                d.name,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: mText,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${d.vendorId.toRadixString(16).toUpperCase().padLeft(4, '0')}:'
+                                '${d.productId.toRadixString(16).toUpperCase().padLeft(4, '0')}'
+                                ' · ${d.hasPermission ? '已授权' : '点击授权并选择'}',
+                                style: TextStyle(fontSize: 12, color: mText2),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (d.id == selectedId)
+                          Icon(Icons.check_rounded, size: 22, color: mAccent),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              Divider(height: 1, color: mText3.withValues(alpha: 0.25)),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop('__refresh__'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.refresh_rounded, size: 22, color: mAccent),
+                      const SizedBox(width: 14),
+                      Text(
+                        '刷新设备列表',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: mText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop('__none__'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.speaker_rounded, size: 22, color: mText2),
+                      const SizedBox(width: 14),
+                      Text(
+                        '不使用 USB（系统音频输出）',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: mText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),

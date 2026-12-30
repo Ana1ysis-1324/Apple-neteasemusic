@@ -16,6 +16,7 @@ import 'pages/root_shell.dart';
 import 'perf_mode.dart';
 import 'player/media_session.dart';
 import 'player/player_controller.dart';
+import 'player/usb_audio.dart';
 import 'theme.dart';
 import 'widgets/glass.dart';
 import 'widgets/page_transitions.dart';
@@ -52,6 +53,8 @@ Future<void> main() async {
   await appTheme.init(prefs);
   // 老设备 / 低配设备自动启用「流畅模式」（关闭液态玻璃、降低图片精度等）。
   await perfMode.init(prefs);
+  // USB 独占输出（Android）：恢复开关与所选小尾巴 / DAC。
+  await usbAudio.init(prefs);
   applySystemUi();
   if (!perfMode.lite) {
     // 预编译液态玻璃着色器（g1455），避免首帧先无玻璃再突然出现。
