@@ -53,7 +53,8 @@ Future<void> main() async {
   await appTheme.init(prefs);
   // 老设备 / 低配设备自动启用「流畅模式」（关闭液态玻璃、降低图片精度等）。
   await perfMode.init(prefs);
-  // USB 独占输出（Android）：恢复开关与所选小尾巴 / DAC。
+  // 外接独占输出（Android USB 独占 / Windows WASAPI 独占 / iOS USB 外接优化）：
+  // 恢复开关与所选设备。
   await usbAudio.init(prefs);
   applySystemUi();
   if (!perfMode.lite) {

@@ -206,11 +206,27 @@ class PlayerController extends ChangeNotifier {
   StreamSubscription<Object?>? _usbDoneSub;
 
   String get _usbSignature {
+    if (!usbAudio.supported) return 'off';
+    if (usbAudio.isIosPlatform) {
+      if (!usbAudio.enabled) return 'off';
+      final dev = usbAudio.selectedDevice;
+      if (dev == null) return 'off';
+      return 'ios|${dev.id}|${usbAudio.bitPerfect ? 1 : 0}';
+    }
     if (!usbAudio.ready) return 'off';
     return '${usbAudio.selectedDeviceId}|${usbAudio.bitPerfect ? 1 : 0}';
   }
 
-  bool get _usbWanted => !_suppressUsbOnce && usbAudio.ready;
+  /// 是否走原生独占引擎（Android / Windows）。
+  bool get _usbWanted =>
+      !_suppressUsbOnce && usbAudio.ready && usbAudio.usesNativeEngine;
+
+  /// iOS：USB 外接输出优化（系统路由 + 会话采样率匹配，仍由 just_audio 播放）。
+  bool get _iosUsbOptimize =>
+      !_suppressUsbOnce &&
+      usbAudio.ready &&
+      !usbAudio.usesNativeEngine &&
+      usbAudio.isIosPlatform;
 
   void _toastUsb(String msg) {
     onToast?.call(msg);
@@ -227,6 +243,10 @@ class PlayerController extends ChangeNotifier {
     if (code.contains('native_unavailable')) return '原生 USB 驱动不可用';
     if (code.contains('transport_failed')) return 'USB 传输失败';
     if (code.contains('decode_failed')) return '音频解码失败';
+    if (code.contains('device_start_failed')) return '输出设备启动失败';
+    if (code.contains('open_timeout')) return '打开输出设备超时';
+    if (code.contains('open_failed')) return '打开输出设备失败';
+    if (code.contains('stopped')) return '已停止';
     return code.isEmpty ? '未知错误' : code;
   }
 
@@ -317,6 +337,9 @@ class PlayerController extends ChangeNotifier {
   void setAppVolume(double value) {
     final v = value.clamp(0.0, 1.0).toDouble();
     _appVolume = v;
+    if (_usbActive && usbAudio.isWindowsPlatform) {
+      unawaited(usbAudio.setVolume(v).catchError((Object _) {}));
+    }
     if (volumeListenable.value != v) volumeListenable.value = v;
     if (!appVolumeSupported) return;
     _pendingAppVolume = v;
@@ -960,6 +983,22 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // iOS：开启 USB 外接输出优化且检测到 USB DAC 时，播放前把系统会话切到源采样率。
+    if (_iosUsbOptimize) {
+      final isLocalSrc = src.source == 'local';
+      await usbAudio.optimizeIosForUrl(
+        src.url,
+        src.source,
+        headers: isLocalSrc
+            ? null
+            : {
+                if (src.source == 'netease') 'Referer': 'https://music.163.com/',
+                'User-Agent': kUserAgent,
+              },
+      );
+      if (token != _loadToken) return;
+    }
+
     try {
       final isLocal = src.source == 'local';
       await _player.stop();
@@ -1070,6 +1109,7 @@ class PlayerController extends ChangeNotifier {
         headers: headers,
         startMs: startPos.inMilliseconds,
         bitPerfect: usbAudio.bitPerfect,
+        autoplay: shouldPlay,
       );
     } catch (e) {
       res = {'ok': false, 'error': e.toString()};
@@ -1096,6 +1136,10 @@ class PlayerController extends ChangeNotifier {
     positionListenable.value = startPos;
     notifyListeners();
     _recordPlay(song, src);
+    // Windows 独占模式不使用系统混音器的会话音量，用「应用单独音量」作为软件增益。
+    if (usbAudio.isWindowsPlatform) {
+      unawaited(usbAudio.setVolume(_appVolume).catchError((Object _) {}));
+    }
     if (!shouldPlay) {
       unawaited(usbAudio.pause().catchError((Object _) {}));
     }

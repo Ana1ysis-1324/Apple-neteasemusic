@@ -155,8 +155,8 @@ class _SettingsPageState extends State<SettingsPage> {
         builder: (ctx) => AlertDialog(
           title: const Text('开启比特完美模式？'),
           content: const Text(
-            '比特完美模式不施加软件音量与淡入淡出，耳机会以满幅输出（系统媒体音量为 0 时静音）。\n\n'
-            '请先调低小尾巴的硬件音量或系统媒体音量，避免音量过大损伤听力与设备。',
+            '比特完美模式不施加软件音量（应用音量条不生效）与淡入淡出，音频以满幅输出到所选设备。\n\n'
+            '请先调低小尾巴 / 耳放的硬件音量或系统媒体音量，避免音量过大损伤听力与设备。',
           ),
           actions: [
             TextButton(
@@ -455,54 +455,116 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         if (usbAudio.supported) ...[
-                          _sectionLabel('USB 独占输出'),
+                          _sectionLabel(
+                            usbAudio.isIosPlatform
+                                ? 'USB 外接输出优化'
+                                : (usbAudio.isWindowsPlatform
+                                      ? '独占输出（WASAPI Exclusive）'
+                                      : 'USB 独占输出'),
+                          ),
                           _card(
                             child: Column(
                               children: [
                                 _SettingSwitch(
-                                  title: 'USB 独占输出（小尾巴直连）',
-                                  desc: '绕过系统混音，把音频直接发给外接 USB 解码耳放 / 小尾巴（需 Android 7.0+）',
+                                  title: usbAudio.isIosPlatform
+                                      ? 'USB 外接输出优化（小尾巴）'
+                                      : (usbAudio.isWindowsPlatform
+                                            ? 'USB 独占输出（小尾巴 / DAC 直连）'
+                                            : 'USB 独占输出（小尾巴直连）'),
+                                  desc: usbAudio.isIosPlatform
+                                      ? '检测 USB DAC 并按曲目采样率配置系统音频会话，减少系统重采样'
+                                      : (usbAudio.isWindowsPlatform
+                                            ? 'WASAPI 独占模式绕过 Windows 混音器，把 PCM 直接写入所选输出设备（USB DAC / 小尾巴、声卡、HDMI）'
+                                            : '绕过系统混音，把音频直接发给外接 USB 解码耳放 / 小尾巴（需 Android 7.0+）'),
                                   value: usbAudio.enabled,
                                   onChanged: (v) async {
                                     await usbAudio.setEnabled(v);
                                     if (v) await usbAudio.refreshDevices();
                                     if (mounted) {
-                                      showToast(
-                                        context,
-                                        v
-                                            ? '已开启 USB 独占输出，播放时优先使用 USB 设备'
-                                            : '已关闭 USB 独占输出，恢复系统音频输出',
-                                      );
+                                      if (usbAudio.isIosPlatform) {
+                                        showToast(
+                                          context,
+                                          v
+                                              ? (usbAudio.ready
+                                                    ? '已开启 USB 外接输出优化'
+                                                    : '已开启：连接 USB 小尾巴后自动生效')
+                                              : '已关闭 USB 外接输出优化',
+                                        );
+                                      } else if (usbAudio.isWindowsPlatform) {
+                                        showToast(
+                                          context,
+                                          v
+                                              ? '已开启独占输出，播放时优先使用所选设备'
+                                              : '已关闭独占输出，恢复系统音频输出',
+                                        );
+                                      } else {
+                                        showToast(
+                                          context,
+                                          v
+                                              ? '已开启 USB 独占输出，播放时优先使用 USB 设备'
+                                              : '已关闭 USB 独占输出，恢复系统音频输出',
+                                        );
+                                      }
                                     }
                                   },
                                 ),
                                 if (usbAudio.enabled) ...[
                                   const _InsetDivider(),
-                                  _SettingValueRow(
-                                    title: '输出设备',
-                                    value:
-                                        usbAudio.selectedDevice?.name ??
-                                        '选择小尾巴 / DAC',
-                                    onTap: _pickUsbDevice,
-                                  ),
-                                  const _InsetDivider(),
-                                  _SettingSwitch(
-                                    title: '比特完美模式（实验性）',
-                                    desc:
-                                        '保持源采样率与位深，关闭软件音量与淡入淡出；请先调低小尾巴的硬件音量再开启',
-                                    value: usbAudio.bitPerfect,
-                                    onChanged: _toggleUsbBitPerfect,
-                                  ),
+                                  if (usbAudio.isIosPlatform) ...[
+                                    _SettingValueRow(
+                                      title: 'USB 音频设备',
+                                      value:
+                                          usbAudio.selectedDevice?.name ??
+                                          '未检测到（请连接小尾巴）',
+                                      onTap: () async {
+                                        await usbAudio.refreshDevices();
+                                        if (mounted) {
+                                          showToast(
+                                            context,
+                                            usbAudio.devices.isEmpty
+                                                ? '未检测到 USB 音频输出设备'
+                                                : '已刷新 USB 设备列表',
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ] else ...[
+                                    _SettingValueRow(
+                                      title: '输出设备',
+                                      value:
+                                          usbAudio.selectedDevice?.name ??
+                                          (usbAudio.isWindowsPlatform
+                                              ? '选择输出设备（USB DAC / 声卡）'
+                                              : '选择小尾巴 / DAC'),
+                                      onTap: _pickUsbDevice,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingSwitch(
+                                      title: '比特完美模式（实验性）',
+                                      desc:
+                                          '保持源采样率与位深，关闭软件音量与淡入淡出；请先调低小尾巴的硬件音量再开启',
+                                      value: usbAudio.bitPerfect,
+                                      onChanged: _toggleUsbBitPerfect,
+                                    ),
+                                  ],
                                 ],
                               ],
                             ),
                           ),
                           Padding(
-                            padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                             child: Text(
-                              usbAudio.enabled
-                                  ? '状态：${usbAudio.statusText}。\n播放时自动使用 USB 独占输出；设备不在线、格式不兼容或传输中断时会自动回退系统音频。独占输出仅支持 UAC1/UAC2 的 PCM 等时传输，开启后智能过渡与均衡器不生效。'
-                                  : '把小尾巴 / USB 解码耳放插入手机后开启，并在上方选择输出设备。支持 UAC1 / UAC2 的 PCM 立体声输出。',
+                              usbAudio.isIosPlatform
+                                  ? (usbAudio.enabled
+                                        ? '状态：${usbAudio.statusText}。\niOS 不允许第三方 App 直接占有 USB 音频接口，音频仍由系统路由到 USB DAC；开启后会在每首歌开始前探测源采样率，把系统音频会话切到对应采样率并缩短缓冲、关闭混音，尽量以原采样率输出。蓝牙 / 扬声器输出不受影响。'
+                                        : '连接 USB 小尾巴 / DAC 后开启：系统会自动把声音路由到 USB 设备，本功能在此基础上按曲目采样率配置系统音频会话，减少系统重采样。')
+                                  : (usbAudio.isWindowsPlatform
+                                        ? (usbAudio.enabled
+                                              ? '状态：${usbAudio.statusText}。\n播放时以 WASAPI 独占模式写入所选输出设备；设备不支持源采样率时会自动重采样回退，打开失败或设备被拔出时自动回退系统音频。独占期间其他应用无法向该设备发声（系统会提示设备被占用），智能过渡与均衡器不生效。'
+                                              : '把小尾巴 / USB DAC 插入电脑后开启，并在上方选择输出设备（USB 设备会排在列表前面）。支持任意 WAVEFORMATEXTENSIBLE PCM 格式的输出端点；未选择设备时不会启用独占。')
+                                        : (usbAudio.enabled
+                                              ? '状态：${usbAudio.statusText}。\n播放时自动使用 USB 独占输出；设备不在线、格式不兼容或传输中断时会自动回退系统音频。独占输出仅支持 UAC1/UAC2 的 PCM 等时传输，开启后智能过渡与均衡器不生效。'
+                                              : '把小尾巴 / USB 解码耳放插入手机后开启，并在上方选择输出设备。支持 UAC1 / UAC2 的 PCM 立体声输出。')),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: mText2,
@@ -1402,7 +1464,7 @@ class _UsbDeviceSheet extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
-                  '选择 USB 输出设备',
+                  usbAudio.isWindowsPlatform ? '选择独占输出设备' : '选择 USB 输出设备',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -1413,7 +1475,9 @@ class _UsbDeviceSheet extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
                 child: Text(
-                  '把小尾巴 / USB 解码耳放插入手机后会自动出现；首次使用需要授权。',
+                  usbAudio.isWindowsPlatform
+                      ? '列出当前所有可用的音频输出端点，USB DAC / 小尾巴排在前面并标记 USB；独占期间其他应用无法向该设备发声。'
+                      : '把小尾巴 / USB 解码耳放插入手机后会自动出现；首次使用需要授权。',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
                 ),
@@ -1430,7 +1494,9 @@ class _UsbDeviceSheet extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          '未检测到 USB 音频设备，请确认已通过 OTG 连接小尾巴 / DAC',
+                          usbAudio.isWindowsPlatform
+                              ? '未检测到可用的音频输出设备'
+                              : '未检测到 USB 音频设备，请确认已通过 OTG 连接小尾巴 / DAC',
                           style: TextStyle(
                             fontSize: 14,
                             color: mText2,
@@ -1452,7 +1518,17 @@ class _UsbDeviceSheet extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.headphones_rounded, size: 22, color: mAccent),
+                        Icon(
+                          usbAudio.isWindowsPlatform
+                              ? (d.isUsb
+                                    ? Icons.usb_rounded
+                                    : Icons.speaker_rounded)
+                              : Icons.headphones_rounded,
+                          size: 22,
+                          color: usbAudio.isWindowsPlatform && !d.isUsb
+                              ? mText2
+                              : mAccent,
+                        ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -1470,9 +1546,11 @@ class _UsbDeviceSheet extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${d.vendorId.toRadixString(16).toUpperCase().padLeft(4, '0')}:'
-                                '${d.productId.toRadixString(16).toUpperCase().padLeft(4, '0')}'
-                                ' · ${d.hasPermission ? '已授权' : '点击授权并选择'}',
+                                usbAudio.isWindowsPlatform
+                                    ? '${d.isUsb ? 'USB 音频' : '音频输出'}${d.isDefault ? ' · 系统默认' : ''}'
+                                    : '${d.vendorId.toRadixString(16).toUpperCase().padLeft(4, '0')}:'
+                                          '${d.productId.toRadixString(16).toUpperCase().padLeft(4, '0')}'
+                                          ' · ${d.hasPermission ? '已授权' : '点击授权并选择'}',
                                 style: TextStyle(fontSize: 12, color: mText2),
                               ),
                             ],
@@ -1523,7 +1601,9 @@ class _UsbDeviceSheet extends StatelessWidget {
                       Icon(Icons.speaker_rounded, size: 22, color: mText2),
                       const SizedBox(width: 14),
                       Text(
-                        '不使用 USB（系统音频输出）',
+                        usbAudio.isWindowsPlatform
+                            ? '不使用独占（系统音频输出）'
+                            : '不使用 USB（系统音频输出）',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,

@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "app_volume.cpp"
+  "win_exclusive_audio.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
@@ -37,6 +38,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # 应用单独音量（Core Audio ISimpleAudioVolume）所需的 COM 库。
 target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib")
+# Windows 独占输出（WASAPI Exclusive + Media Foundation + 设备属性）所需的系统库。
+target_link_libraries(${BINARY_NAME} PRIVATE "propsys.lib" "shlwapi.lib" "mfplat.lib" "mfreadwrite.lib" "mfuuid.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "app_volume.h"
+#include "win_exclusive_audio.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -28,6 +29,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   // 应用单独音量：读写系统「音量合成器」中本应用的音量。
   RegisterAppVolumeChannel(flutter_controller_->engine()->messenger());
+  // Windows 独占输出（WASAPI Exclusive / USB DAC 直连）。
+  RegisterWinExclusiveChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
