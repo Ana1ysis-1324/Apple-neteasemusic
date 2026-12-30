@@ -231,6 +231,79 @@
 - 总线速度在旧内核无法获取时仅按 `bcdUSB` 与高带宽端点推断，极少数全速异步 DAC 可能被误判而回退系统输出。
 - 未在真实小尾巴上做实机协议验证（开发环境无 USB 音频设备），协议细节依据 USB Audio 规范、Linux `sound/usb` 与 NeriPlayer 文档实现；失败路径全部回退系统播放，不会导致无声。
 
+
+### 5.4 Windows 独占输出（v1.7.3 新增，WASAPI Exclusive，实验性）
+
+目标：在 Windows 上绕过系统混音器（Audio Engine）与音频引擎的会话音量 / 重采样，把解码后的 PCM 以 **WASAPI 独占模式**直接写入所选输出端点（USB DAC / 小尾巴、声卡、HDMI）。与 Android 不同，Windows 原生提供独占接口，无需自研 USB 协议驱动。
+
+**分层结构**
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| Dart 服务 | `lib/player/usb_audio.dart` | 三端统一 `UsbAudioService`：Windows 走 `win_exclusive_control` 通道，`open` 轮询等待状态，会话期间每 100ms `poll` 获取状态 / 进度 / 格式信息，合成 `completed` / `error` 事件 |
+| Dart 接入 | `lib/player/player_controller.dart`、`lib/pages/settings_page.dart` | 与 Android 共用 `_usbActive` 双后端分支；Windows 非比特完美模式用「应用单独音量」`_appVolume` 经 `setVolume` 作为软件增益（独占时系统音量合成器不再作用于该流）；`_usbErrText` 增加 Windows 错误码；设置页按平台切换标题 / 说明 / 设备选择弹层（USB 设备优先并标记 `USB`、`系统默认`） |
+| 平台通道 | `com.applemusic.apple_music_netease/win_exclusive_control` | `isSupported / listDevices / requestPermission（恒允许）/ open / poll / play / pause / seek / stop / setVolume`，全部在 Flutter 平台线程同步处理 |
+| 原生引擎 | `windows/runner/win_exclusive_audio.{h,cpp}` | 设备枚举、Media Foundation 解码、WASAPI 独占格式协商、渲染线程 / 解码线程、Kaiser 重采样回退、状态轮询 |
+| Flutter 注册 | `windows/runner/flutter_window.cpp`、`windows/runner/CMakeLists.txt` | `RegisterWinExclusiveChannel`；链接 `propsys / shlwapi / mfplat / mfreadwrite / mfuuid` |
+
+**打开流程**（`open` → `StartOpen` → 后台线程 `RunOpen`）
+
+1. `StartOpen` 立即创建新 `Session`（含 `render_event` / `wake_event` / `render_done_event`），替换全局 `g_session` 后启动分离的 `RunOpen` 线程并马上返回；Dart 在 `UsbAudioService._openWindows` 中每 50ms 调 `poll` 等待 `state` 离开 `opening`（最长 15s，超时提示 `open_timeout` 并 `stop`）。
+2. 新会话等待旧会话 `render_done_event`（最多 1.5s），保证旧 WASAPI 流释放设备后再初始化同名端点。
+3. 设备枚举：`IMMDeviceEnumerator::EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)`，读取 `PKEY_Device_FriendlyName` 与 `PKEY_Device_EnumeratorName`（等于 `USB` 记为 `isUsb`），`GetDefaultAudioEndpoint` 标记 `isDefault`；排序 USB 优先、默认设备优先。
+4. 解码器（`OpenSourceReader`）：`MFCreateSourceReaderFromURL`（http/https/file URL）或 `SHCreateStreamOnFileEx` + `MFCreateMFByteStreamOnStream` + `MFCreateSourceReaderFromByteStream`（本地缓存 / 下载文件）。`SetStreamSelection(ALL, FALSE)` 后选中第一个音频流，读取源采样率 / 声道 / 位深（来自 `GetNativeMediaType`）与时长（`MF_PD_DURATION`）。请求输出 PCM 类型：先 float32（`MFAudioFormat_Float`，保留 24 位精度），失败退回 16 位 PCM；`GetCurrentMediaType` 校验实际输出子类型。声道仅接受 1 / 2。
+5. 格式协商（`OpenWasapi`）：`IAudioClient::IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, WAVEFORMATEXTENSIBLE)`。采样率顺序：源采样率 → 同族（44.1k / 48k 族）按与源的对数距离升序 → 另一族；声道：源声道（单声道在普通 pass 额外尝试立体声）；位深变体：16-in-16、24-in-32、24-in-24(3 字节)、32-in-32。`bitPerfect=true` 且（float 解码或源位深 ≤ 16）时先走严格 pass（采样率、声道与源相同，有效位 ≥ 源位深），否则走普通 pass（不重采样优先）：严格 pass 命中 `bitPerfect=true, resampled=false`；普通 pass 命中 `resampled = outRate != srcRate`。全部失败返回 `no_compatible_output_format`。
+6. 初始化：`GetDevicePeriod`，缓冲取约 40ms 的周期整数倍；`Initialize(EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, ...)`；若驱动返回 `AUDCLNT_E_INVALID_STREAM_FLAG`（0x88890016，本机测试的 NVIDIA 端点即如此）等失败，则改以不带标志的 `Initialize` 重试并退回**定时轮询**渲染（`use_events=false`，轮询间隔 `clamp(缓冲毫秒/8, 2, 10) ms`）。`SetEventHandle`（仅事件模式）、`GetBufferSize`、`GetService(IAudioRenderClient)`。
+7. 初始化环形缓冲（解码采样率 × 3s，上限 64MiB）与重采样器（`decRate != outRate` 时，算法与 Android 引擎相同：Kaiser β=9、129 相位 + 线性插值、历史初始补 L-1 零）；按 `autoplay` 设置初始暂停态，启动分离的 `DecodeThread` 与 `RenderThread`，打开线程释放自己持有的引用并 `CoUninitialize`。
+
+**解码线程**（`DecodeThread`）
+
+- `ReadSample` 循环：先处理 `seek_target_ms`（`SetCurrentPosition(GUID_NULL, VT_I8 ms*10000)`）；背压：环形缓冲空闲不足 250ms 时等待 15ms 再试；20ms 等待 `decode_done` 后 EOS 不退出线程，便于拖动后继续解码。
+- 样本转换：`ConvertToContiguousBuffer` → float32 直接拷贝 / int16 归一化到 float（÷32768）；写入环形缓冲时分块处理，空间不足等待 10ms；每次写入前后检查 `generation` 与 `seek_target_ms`，拖动期间从 `ReadSample` 返回的旧位置样本直接丢弃。
+- `MF_SOURCE_READERF_ENDOFSTREAM`：样本处理完后置 `decode_done`（若同时有 seek 请求则暂不置位）。失败返回 `decode_failed`。
+
+**渲染线程**（`RenderThread`）
+
+- 预缓冲：等待环形缓冲 ≥ max(1024, 100ms) 或 `decode_done` / 出错；`autoplay=false` 时进入暂停分支并把状态置为 `paused`（Dart `open` 据此立即返回，不会发出声音）。
+- 主循环：暂停时 `IAudioClient::Stop()` 并等 `wake_event`；完成态等待 `play / seek / stop`；启动时 `Start()` 并把 `opening` 推进到 `playing`。事件模式等 `render_event | wake_event`（30ms 超时）；轮询模式等 `wake_event` 最多 `poll_ms`。每次 `GetCurrentPadding` 计算可写帧数 `frames = bufferFrames - padding`，在管线锁内取数：
+  - 不重采样：`FloatRing::readMappedLocked` 直接做声道映射（单声道↔立体声）；
+  - 重采样：按 `ceil((frames+4)·inRate/outRate)+4` 取源帧推入重采样器，`produce(frames)` 不足部分补零，再做声道映射；
+  - `played_frames += got`（只累计真实音频帧，欠载补零不推进），`position = base + played*1000/outRate`。
+- PCM 打包（`ConvertToDevicePcm`）：按设备格式与增益转换。16 位：`llround(x*32768)` 截幅到 [-32768, 32767]；24-in-24：`llround(x*8388608)` 写 3 字节 LE；24-in-32：24 位值左移 8 位写入 int32（高 24 位有效）；32 位：`llround(x*2147483648)`；使用 2 的幂次缩放 + 截幅，保证单位增益下 16/24 位整数样本经 float 往返无损（比特完美成立的前提）。比特完美模式增益强制 1.0，否则取 `gain`（应用单独音量）。
+- `GetBuffer` → 转换 → `ReleaseBuffer`；`GetCurrentPadding / GetBuffer / ReleaseBuffer` 失败（设备拔出 / 被抢占）置 `device_removed`。
+- 完成判定：`decode_done && got == 0` 连续 350ms → `Stop()` 并置 `completed`（重采样器尾部 1~数毫秒的残留历史会在这段时间内被 `produce` 排空，不会吞掉结尾）。
+- 退出时释放 `IAudioRenderClient / IAudioClient`，`SetEvent(render_done_event)`。
+
+**控制命令**
+
+- `play`：清除暂停；`paused → playing`，完成态直接置 `playing`（Dart 在单曲循环 / 播完重播时会先 `seek(0)`）；唤醒渲染线程。
+- `pause`：置暂停并把 `playing / opening → paused`。
+- `seek(ms)`：在管线锁内清空环形缓冲、重置重采样器与位置基准、`generation++`、`decode_done=false`，完成态退回 `paused`，写 `seek_target_ms` 并唤醒两个线程；解码线程随后 `SetCurrentPosition`。
+- `stop`：清空全局会话引用、置 `stop`、唤醒两个线程；线程各自释放资源，Dart 置 `stopped` 并停止 100ms 轮询定时器。
+- `poll`：返回 JSON：`state / positionMs / durationMs / error / rate / bits / channels / srcRate / srcChannels / srcBits / resampled / bitPerfect / exclusive / rateSettable`；Dart `_applyWinPoll` 只在状态或格式信息变化时 `notifyListeners`，位置变化仅更新 `positionListenable`。
+
+**实测（本机 Windows，真实输出端点）**
+
+- 用独立测试程序（直接 `#include "win_exclusive_audio.cpp"`，生成 3 秒 440Hz WAV）对 NVIDIA HDMI 端点验证：48kHz / 16bit 严格 pass → `bitPerfect=true`，约 3.87s 自动进入 `completed` 且 `positionMs` 停在 3000；播放中 `pause → play` 位置（1136 → 1186 → 1539…）连续；`seek(2000)` 后约 2.7s 完成。
+- 44.1kHz 源输出到仅支持 48kHz 的同一端点：自动回退为 `rate=48000, resampled=true, bitPerfect=false`，进度与完成判定正常（重采样路径）。
+- USB 游戏耳机（ZhuAudio ZG3）驱动对所有 PCM 格式的 `IsFormatSupported(EXCLUSIVE)` 均返回 `0x88890008`（`AUDCLNT_E_UNSUPPORTED_FORMAT`），引擎返回 `no_compatible_output_format` 由 Dart 自动回退系统输出——说明「回退路径」也在真实设备上验证过。
+
+### 5.5 iOS USB 外接输出优化（v1.7.3 新增，实验性）
+
+**为什么不是真正的独占**：iOS 不向第三方 App 开放 USB Audio Class 接口的原始访问权限（USB DAC 由系统音频服务统一接管，App 只能通过 `AVAudioSession` / AVPlayer / AudioUnit 使用系统路由）。因此 iOS 端不做裸 USB 驱动，改为在系统允许范围内减少劣化环节：
+
+1. **路由识别**：`ios/Runner/AppDelegate.swift` 中的 `UsbAudioIos`（与 AppDelegate 同文件，无需改 Xcode 工程文件）监听 `AVAudioSession.routeChangeNotification`，从 `currentRoute.outputs` 过滤 `portType == .usbAudio`，通过 `ios_usb_events` EventChannel 推送 `devices` 列表（含 UID / 端口名）；`isSupported` 恒为 true。
+2. **采样率匹配**：Dart 侧 `lib/player/audio_probe.dart` 在每首歌开始前用 HTTP Range（或本地文件）读取头部 ≤ 64KB（M4A 失败再取末尾 128KB），解析源采样率 / 位深 / 声道：
+   - FLAC：`fLaC` + STREAMINFO（第 18–21 字节的 20 位采样率、3 位声道、5 位位深）；
+   - OGG Vorbis：`\x01vorbis` 标识头（rate 4 字节 LE）；Opus：`OpusHead`（固定 48kHz）；
+   - M4A/MP4：`mp4a` 采样条目（+20 声道、+22 位深、+28 采样率 16.16 高 16 位）；
+   - MP3：跳过 ID3v2 后扫描帧同步（MPEG1/2/2.5 采样率表）。
+   探测超时 2s，失败返回 null（仅应用会话选项，保持默认采样率）。`PlayerController._loadCurrent` 在 iOS 且 `usbAudio.ready` 时先 `await optimizeIosForUrl(...)` 再加载 just_audio，避免加载后再切采样率导致重新缓冲。
+3. **会话配置**（`configure` 方法）：`setCategory(.playback, mode: .default, options: [])`（关闭混音）、`setPreferredIOBufferDuration(0.01)`、`setPreferredSampleRate(源采样率)`、`setActive(true)`，返回 `{ok, sessionRate, bitDepth, usb, deviceName, ioBufferDuration}`；Dart 记录 `sessionInfo`，状态栏显示 `已连接：设备 · 曲目 96kHz · 输出 96kHz · 采样率已匹配`（`matched = 源采样率 == 会话采样率`）。`restore` 把两项首选值复位为 0，不打断正在播放的音频。
+4. **接入方式**：iOS 不走原生独占引擎（`usesNativeEngine=false`），播放仍由 just_audio（AVPlayer）完成；`_usbSignature` 在 iOS 上包含「开启状态 / USB 设备 / 比特完美开关」，插拔 DAC 或切换开关时自动从当前位置重载当前曲目并重新应用会话配置；`setActive` 与 audio_session 的类别配置均由本模块在播放前覆盖为「非混音 + 首选采样率」。
+
+**局限**：不是严格意义的独占与比特完美（系统 mixer 仍在路径中，只能减少重采样机会）；效果取决于 iOS 版本与 DAC 是否支持运行时采样率切换；iOS 端仅通过 GitHub Actions（macOS runner）编译校验，未在真实 iPhone + 小尾巴上实测。
+
 ## 6. 界面：MeiloX 浅色主界面 + 顶部/底部液态玻璃（v1.1.0 起）
 
 v1.1.0 的主界面按 MeiloX 的浅色风格整体重做；v1.1.1 起顶部标题栏与底部导航 / 搜索圆钮 / 迷你播放器都改为能透出背景的液态玻璃，并做了一轮流畅度优化；v1.1.2 把材质底层换成开源库 [g1455](https://github.com/PlugFox/g1455) 的 `GlassHost` + `GlassSurface` 片元着色器，实现真正的折射 / 模糊 / 染色 / 边缘高光（之前用 `BackdropFilter` 只能模糊，看起来像白色胶囊）；v1.1.3 专门优化底栏 / 迷你播放器点击切换的流畅度（页面实例缓存、玻璃与内容分层重绘、细粒度通知、隐藏玻璃剔除捕获，见 6.3 节）；v1.1.4 优化播放页返回主界面的转场（低分辨率放大替代全屏高斯模糊、播放页各区块独立重绘边界，见 6.3 节第 12 条）；v1.1.5 按反馈去掉全屏封面背景，改为封面主色深色渐变（见 6.3 节第 13 条）；v1.1.6 接入 `audio_service` 系统媒体控制（见第 5 节）；v1.1.7 优化二级页全面屏侧滑 / 预测返回动画（见 6.3 节第 14 条）；v1.1.8 增加全局路由转场跟踪并在全部转场期间停用玻璃捕获（见 6.3 节第 15 条）；v1.1.9 按反馈恢复 1.1.7 的预测返回样式，改用转场快照加速并保留玻璃降级（见 6.3 节第 16 条）。全屏播放页与网页登录页仍保留 6.4 节起描述的 Apple Music 深色风格。`theme.dart` 中同时保留两套主题：
@@ -501,19 +574,23 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 ---
 
-### USB 独占输出的原生构建（v1.7.3）
+### 外接独占输出的原生构建（v1.7.3：Android / Windows / iOS）
 
 - `android/app/build.gradle.kts` 设置 `ndkVersion = "28.2.13676358"` 与 `externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }`，需要 NDK 28.2 与 CMake 3.22.1（Android SDK 默认组合）。
 - `CMakeLists.txt` 构建两个动态库：`usb1_0`（libusb 1.0.27 的 core / descriptor / hotplug / io / sync / strerror + `os/linux_usbfs.c`、`events_posix.c`、`threads_posix.c`、`linux_netlink.c`，使用 Android 版 `config.h`，`-fvisibility=hidden`；libusb 公共符号通过 `libusb.h` 的导出属性保持可见）与 `usb_audio`（`uac_driver.cpp` + `usb_audio_jni.cpp`，链接 `usb1_0` 与 `log`）。
 - 构建命令：`flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi`（或 `--target-platform android-arm,android-arm64` 构建通用包）。分包产物 `app-armeabi-v7a-release.apk`（约 49.4 MB，versionCode 1035）与 `app-arm64-v8a-release.apk`（约 51.7 MB，versionCode 2035），通用包 `app-release.apk`（72.2 MB，versionCode 35）；三者的 `lib/<abi>/` 均包含 `libusb1_0.so` 与 `libusb_audio.so`，`aapt2 dump badging` 确认 versionName `1.7.3`、minSdk 24。
 - 32 位 ARM 没有 `__int128`，反馈 Q32 换算改为 64 位长除法实现；`__attribute__((visibility("default")))` 仅导出 `JNI_OnLoad`，JNI 方法通过 `RegisterNatives` 绑定到 `com/applemusic/apple_music_netease/usb/UsbAudioNative`。
+- Windows：`windows/runner/win_exclusive_audio.cpp` 加入 `runner` 可执行目标（`windows/runner/CMakeLists.txt`），由标准 MSVC 工具链编译（`/W4 /WX`，已加 `/source-charset:utf-8`），链接系统库 `propsys.lib shlwapi.lib mfplat.lib mfreadwrite.lib mfuuid.lib ole32.lib`；本机构建命令 `flutter build windows --release` 成功。
+- iOS：`ios/Runner/AppDelegate.swift` 直接新增 `UsbAudioIos` 类（不新增工程文件），`import AVFoundation`；由 `.github/workflows/build-ios.yml` 在 `macos-26-intel` runner 上 `flutter build ios --release --no-codesign` 打包未签名 IPA。
 
 ## 9. 测试与验证方式
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
 - **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.3` / `versionCode 35`（分包 1035 / 2035）、最低 API 24、目标 API 36，以及自适应图标三层均已打包；v1.7.3 另确认 APK 内 `lib/arm64-v8a` 与 `lib/armeabi-v7a` 均包含 `libusb_audio.so` 与 `libusb1_0.so`，`llvm-nm` 确认 `JNI_OnLoad` 与 libusb 公共符号导出；
-- **沙箱无法覆盖的部分**：Android 真机安装与播放、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
+- **Windows 独占引擎独立实测**：单独编译 `win_exclusive_audio.cpp` 的测试程序（生成 3 秒 440Hz WAV，经 NVIDIA HDMI 端点独占输出）：48kHz/16bit `bitPerfect=true` 播放、暂停/继续、`seek(2000)`、播完 `completed`（positionMs=3000）全部通过；44.1kHz 源自动回退 48kHz 重采样（`resampled=true`）；对拒绝独占的 USB 游戏耳机返回 `no_compatible_output_format` 走 Dart 回退。
+- **iOS 验证**：GitHub Actions workflow `Build iOS (unsigned IPA)` 编译通过并产出 `apple_music_netease-v1.7.3-ios-unsigned.ipa`（未签名，需自行重签）。
+- **沙箱无法覆盖的部分**：Android 真机安装与播放、Android 真机 USB 小尾巴协议、iPhone 真机 USB DAC 采样率切换、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
 
@@ -521,7 +598,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
-- v1.7.3：USB 独占输出（实验性）完成了原生编译与打包，但缺少真实小尾巴 / DAC 的协议实测；不保证兼容所有 UAC1/UAC2 设备，异常时自动回退系统输出；仅支持 PCM、不支持 DSD / 硬件音量控制，独占期间智能过渡与均衡器不生效；
+- v1.7.3：三端外接独占输出（实验性）——Android USB 独占完成了原生编译与打包，但缺少真实小尾巴 / DAC 的协议实测；Windows WASAPI 独占已在本机真实输出端点上实测（见 §9），但部分 USB 耳机 / 声卡驱动不开放独占模式，Media Foundation 不支持 OGG 等格式且不附加在线音源请求头，这些情况都会自动回退系统播放器；iOS 受系统限制无法真正独占，仅提供 USB 外接输出优化（采样率匹配 + 缩短缓冲 + 非混音），且未在真机 + 小尾巴上实测；独占期间智能过渡与均衡器不生效；
 - 桌面端（v1.3.0）：Windows 已接入 `just_audio_media_kit`（libmpv）音频后端、WebView2 网页登录与手机号验证码备选登录，窗口与界面按平板横屏比例适配；系统媒体控制（`audio_service`）与系统均衡器（`AndroidEqualizer`）仅 Android 生效；Linux / macOS 仅完成 Dart 层适配，未构建验证；
 - v1.4.0：首页「每日歌单」依赖登录后的 weapi `/api/v1/discovery/recommend/resource`，接口受限时会静默隐藏该分区；发现页分类歌单依赖 eapi `/api/playlist/list`，受限时该分类显示空态；推荐播客直接用节目 `mainSong` 的歌曲 id 解析播放地址，极少数节目若不可播放会走备用解析 / 失败提示；
 - v1.6.0：播放页保持 Apple Music 固定深色界面，不跟随外观设置切换为浅色；主题切换只在设置页、主界面与二级页生效；
