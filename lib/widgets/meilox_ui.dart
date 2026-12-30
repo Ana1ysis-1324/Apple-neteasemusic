@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 
 import '../app_scope.dart';
+import '../perf_mode.dart';
 import '../theme.dart';
 import 'adaptive.dart';
 import 'common.dart';
@@ -63,47 +64,52 @@ class MeiloXTopGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    watchPerfMode(context);
+    // 流畅模式：直接使用静态半透明底色，不监听返回手势、不做背景捕获。
+    if (perfMode.lite) return _buildGlass(context, true);
     return GlassGestureWatcher(
-      builder: (context, gesture) {
-        // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
-        final t = TickerMode.of(context) ? progress.clamp(0.0, 1.0) : 0.0;
-        return IgnorePointer(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (gesture)
-                GlassFallback(
-                  finish: GlassStyles.bar,
-                  presence: t,
-                  child: const SizedBox.expand(),
-                )
-              else
-                GlassSurface(
-                  borderRadius: BorderRadius.zero,
-                  finish: GlassStyles.bar,
-                  labelled: false,
-                  presence: t,
-                  child: const SizedBox.expand(),
+      builder: (context, gesture) => _buildGlass(context, gesture),
+    );
+  }
+
+  Widget _buildGlass(BuildContext context, bool gesture) {
+    // 隐藏页面 / 被不透明路由完全遮住的页面（TickerMode 关闭）不做背景捕获。
+    final t = TickerMode.of(context) ? progress.clamp(0.0, 1.0) : 0.0;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (gesture || perfMode.lite)
+            GlassFallback(
+              finish: GlassStyles.bar,
+              presence: t,
+              child: const SizedBox.expand(),
+            )
+          else
+            GlassSurface(
+              borderRadius: BorderRadius.zero,
+              finish: GlassStyles.bar,
+              labelled: false,
+              presence: t,
+              child: const SizedBox.expand(),
+            ),
+          if (t > 0.02)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 0.5,
+              child: Opacity(
+                opacity: (t * 0.7).clamp(0.0, 1.0),
+                child: ColoredBox(
+                  color: appTheme.isDark
+                      ? const Color(0x33FFFFFF)
+                      : const Color(0x1F000000),
                 ),
-              if (t > 0.02)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 0.5,
-                  child: Opacity(
-                    opacity: (t * 0.7).clamp(0.0, 1.0),
-                    child: ColoredBox(
-                      color: appTheme.isDark
-                          ? const Color(0x33FFFFFF)
-                          : const Color(0x1F000000),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -291,8 +297,18 @@ class GlassBarBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    watchPerfMode(context);
     // finish 实例按透明度缓存：避免每次重建都创建新的 finish 触发表面重绘。
     final finish = _finishFor(opacity, dark: appTheme.isDark);
+    if (perfMode.lite) {
+      return IgnorePointer(
+        child: GlassFallback(
+          finish: finish,
+          presence: TickerMode.of(context) ? 1.0 : 0.0,
+          child: const SizedBox.expand(),
+        ),
+      );
+    }
     return GlassGestureWatcher(
       builder: (context, gesture) {
         final p = TickerMode.of(context) ? 1.0 : 0.0;

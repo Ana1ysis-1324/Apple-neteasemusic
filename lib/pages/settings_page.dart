@@ -4,6 +4,7 @@ import '../api/netease_client.dart';
 import '../app_scope.dart';
 import '../audio/audio_store.dart';
 import '../models.dart';
+import '../perf_mode.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -144,6 +145,30 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (picked == null || picked == current) return;
     await appTheme.setMode(picked);
+  }
+
+  Future<void> _pickPerfMode() async {
+    final current = perfMode.pref;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => Theme(
+        data: buildMeiloXTheme(),
+        child: _PerfModeSheet(current: current, autoLite: perfMode.autoOn),
+      ),
+    );
+    if (picked == null || picked == current) return;
+    await perfMode.setMode(picked);
+    if (mounted) {
+      setState(() {});
+      showToast(
+        context,
+        picked == 'auto'
+            ? '已恢复自动：流畅模式${perfMode.lite ? '开启' : '关闭'}'
+            : (picked == 'on' ? '已开启流畅模式' : '已关闭流畅模式'),
+      );
+    }
   }
 
   Future<void> _clearCache() async {
@@ -338,6 +363,26 @@ class _SettingsPageState extends State<SettingsPage> {
                             title: '主题外观',
                             value: appTheme.modeLabel,
                             onTap: _pickThemeMode,
+                          ),
+                        ),
+                        _sectionLabel('性能'),
+                        _card(
+                          child: _SettingValueRow(
+                            title: '流畅模式（老设备优化）',
+                            value: perfMode.modeLabel,
+                            onTap: _pickPerfMode,
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          child: Text(
+                            '${perfMode.device != null ? '检测到 ${perfMode.device!.summary}。' : ''}'
+                            '开启后会关闭液态玻璃、歌词逐行模糊等重特效，并降低封面图片精度，减少动画与背景叠加，提升老设备（如 Android 7 / 8）的流畅度；自动模式会在 Android 8.1 及以下或内存小于 3GB 的设备上开启。',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mText2,
+                              height: 1.5,
+                            ),
                           ),
                         ),
                         _sectionLabel('播放'),
@@ -920,6 +965,103 @@ class _SettingVolumeRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 性能模式选择面板（自动 / 始终开启 / 始终关闭）。
+class _PerfModeSheet extends StatelessWidget {
+  const _PerfModeSheet({required this.current, required this.autoLite});
+
+  final String current;
+  final bool autoLite;
+
+  @override
+  Widget build(BuildContext context) {
+    watchAppTheme(context);
+    final options = <(String, String, IconData)>[
+      (
+        'auto',
+        '自动（当前${autoLite ? '开启' : '关闭'}）',
+        Icons.auto_awesome_rounded,
+      ),
+      ('on', '始终开启', Icons.bolt_rounded),
+      ('off', '始终关闭', Icons.hd_rounded),
+    ];
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: mCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.only(top: 8, bottom: 10),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: mText3,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '流畅模式',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: mText,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  '自动：Android 8.1 及以下或内存小于 3GB 的设备自动开启\n'
+                  '开启：关闭液态玻璃、歌词模糊与部分动画，降低图片精度',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
+                ),
+              ),
+              for (final (mode, label, icon) in options)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(mode),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 13,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 22, color: mAccent),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: mText,
+                            ),
+                          ),
+                        ),
+                        if (mode == current)
+                          Icon(Icons.check_rounded, size: 22, color: mAccent),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

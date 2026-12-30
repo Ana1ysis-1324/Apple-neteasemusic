@@ -13,6 +13,7 @@ import 'api/netease_client.dart';
 import 'app_scope.dart';
 import 'audio/audio_store.dart';
 import 'pages/root_shell.dart';
+import 'perf_mode.dart';
 import 'player/media_session.dart';
 import 'player/player_controller.dart';
 import 'theme.dart';
@@ -46,14 +47,19 @@ Future<void> main() async {
       debugPrint('JustAudioMediaKit init failed: $e');
     }
   }
-  // 预编译液态玻璃着色器（g1455），避免首帧先无玻璃再突然出现。
-  try {
-    await GlassHost.precache(group: false, ripple: false);
-  } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   // 先恢复外观设置（跟随系统 / 浅色 / 深色），再根据浅深色设置状态栏样式。
   await appTheme.init(prefs);
+  // 老设备 / 低配设备自动启用「流畅模式」（关闭液态玻璃、降低图片精度等）。
+  await perfMode.init(prefs);
   applySystemUi();
+  if (!perfMode.lite) {
+    // 预编译液态玻璃着色器（g1455），避免首帧先无玻璃再突然出现。
+    // 流畅模式下不使用液态玻璃，无需预编译。
+    try {
+      await GlassHost.precache(group: false, ripple: false);
+    } catch (_) {}
+  }
   final api = NetEaseClient(prefs);
   final store = AudioStore(prefs, api);
   await store.init();
@@ -124,17 +130,23 @@ class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     appTheme.addListener(_onThemeChanged);
+    perfMode.addListener(_onPerfModeChanged);
   }
 
   @override
   void dispose() {
     appTheme.removeListener(_onThemeChanged);
+    perfMode.removeListener(_onPerfModeChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   void _onThemeChanged() {
     applySystemUi();
+    if (mounted) setState(() {});
+  }
+
+  void _onPerfModeChanged() {
     if (mounted) setState(() {});
   }
 
@@ -162,20 +174,24 @@ class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
       // 降级为静态底色。
       navigatorObservers: <NavigatorObserver>[RouteActivityObserver()],
       builder: (context, child) {
-        // GlassHost 位于 Navigator 之上：统一捕获所有页面（含弹层）下方的
-        // 内容，供每个玻璃表面做折射 / 模糊 / 染色 / 边缘高光。
-        return GlassHost(
-          finish: GlassStyles.clear,
-          child: AppScope(
-            api: widget.api,
-            player: widget.player,
-            store: widget.store,
-            child: MediaQuery.withClampedTextScaling(
-              minScaleFactor: 0.9,
-              maxScaleFactor: 1.2,
-              child: child ?? const SizedBox.shrink(),
-            ),
+        // AppScope 提供全局依赖；正常模式下外层再包一层 GlassHost：位于
+        // Navigator 之上，统一捕获所有页面（含弹层）下方的内容，供每个玻璃
+        // 表面做折射 / 模糊 / 染色 / 边缘高光。
+        // 流畅模式不使用液态玻璃，直接跳过 GlassHost（不做背景捕获与着色器）。
+        final Widget scope = AppScope(
+          api: widget.api,
+          player: widget.player,
+          store: widget.store,
+          child: MediaQuery.withClampedTextScaling(
+            minScaleFactor: 0.9,
+            maxScaleFactor: 1.2,
+            child: child ?? const SizedBox.shrink(),
           ),
+        );
+        if (perfMode.lite) return PerformanceScope(mode: perfMode, child: scope);
+        return PerformanceScope(
+          mode: perfMode,
+          child: GlassHost(finish: GlassStyles.clear, child: scope),
         );
       },
       home: const RootShell(),

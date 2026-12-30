@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:g1455/g1455.dart';
 
+import '../perf_mode.dart';
 import '../theme.dart';
 import 'page_transitions.dart';
 
@@ -169,8 +170,42 @@ class LiquidGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    watchPerfMode(context);
+    // 流畅模式（老设备优化）：不做背景捕获与片元着色器，直接用静态半透明底色。
+    if (perfMode.lite) return _buildLite(context);
     return GlassGestureWatcher(
       builder: (context, gesture) => _buildSurface(context, gesture),
+    );
+  }
+
+  /// 流畅模式的轻量表面：与转场降级一致的静态半透明填充 + 细描边，
+  /// 投影只保留一层小半径柔光，避免旧 GPU 上的大半径阴影开销。
+  Widget _buildLite(BuildContext context) {
+    final material = finish ?? GlassStyles.clear;
+    Widget surface = GlassFallback(
+      borderRadius: borderRadius,
+      finish: material,
+      presence: presence.clamp(0.0, 1.0),
+      child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+    );
+    if (width != null || height != null) {
+      surface = SizedBox(width: width, height: height, child: surface);
+    }
+    if (!shadow) return surface;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(
+              0xFF000000,
+            ).withValues(alpha: mGlassShadowAlpha * 0.55),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: surface,
     );
   }
 

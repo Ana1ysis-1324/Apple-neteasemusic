@@ -1,8 +1,10 @@
 package com.applemusic.apple_music_netease
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +16,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     companion object {
         private const val NETWORK_CHANNEL = "com.applemusic.apple_music_netease/network"
+        private const val DEVICE_CHANNEL = "com.applemusic.apple_music_netease/device"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -27,6 +30,35 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.notImplemented()
                 }
             }
+        // 给 Dart 侧提供设备信息，用于老设备自动启用「流畅模式」。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getDeviceProfile") {
+                    result.success(deviceProfile())
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun deviceProfile(): Map<String, Any> {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        var totalMemMb = 0
+        try {
+            am?.getMemoryInfo(mi)
+            totalMemMb = (mi.totalMem / (1024L * 1024L)).toInt()
+        } catch (_: Exception) {
+        }
+        return mapOf(
+            "brand" to Build.BRAND,
+            "model" to Build.MODEL,
+            "androidRelease" to Build.VERSION.RELEASE,
+            "sdkInt" to Build.VERSION.SDK_INT,
+            "totalMemMb" to totalMemMb,
+            "lowRamDevice" to (am?.isLowRamDevice ?: false),
+            "cores" to Runtime.getRuntime().availableProcessors()
+        )
     }
 
     private fun currentNetworkType(): String {

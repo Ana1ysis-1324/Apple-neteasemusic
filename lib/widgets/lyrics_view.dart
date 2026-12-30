@@ -12,12 +12,55 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../perf_mode.dart';
 import '../player/lyric.dart';
+
+/// 歌词版式度量：窄屏（逻辑宽度 < 360dp 的老播放器 / 小屏手机）自动缩小
+/// 字号与内边距，保证每行约 11 个汉字，避免 28sp 在 320dp 宽屏上每行只排
+/// 9 个字、歌词频繁折行挤占可视行数。
+class _LyricMetrics {
+  const _LyricMetrics({
+    required this.hInset,
+    required this.vPad,
+    required this.focusOffset,
+    required this.mainSize,
+    required this.transSize,
+  });
+
+  /// 每行水平内缩：常规外层 12dp + 行内 16dp = 28dp；窄屏 16dp。
+  final double hInset;
+
+  /// 每行上下内边距。
+  final double vPad;
+
+  /// 当前行行顶距歌词视口顶部的距离（MeiloX `lyricOffset = 48dp`）。
+  final double focusOffset;
+
+  /// 主歌词 / 翻译字号。
+  final double mainSize;
+  final double transSize;
+
+  factory _LyricMetrics.of(double width) {
+    final narrow = width < 360;
+    final hInset = narrow ? 16.0 : 28.0;
+    final usable = max(80.0, width - hInset * 2);
+    final mainSize = (usable / 11.2).clamp(19.0, 28.0).toDouble();
+    final transSize = (mainSize * 0.64).clamp(14.0, 18.0).toDouble();
+    return _LyricMetrics(
+      hInset: hInset,
+      vPad: narrow ? 6 : 8,
+      focusOffset: narrow ? 32 : 48,
+      mainSize: mainSize,
+      transSize: transSize,
+    );
+  }
+}
 
 class AppleLyricsView extends StatefulWidget {
   const AppleLyricsView({
@@ -54,16 +97,7 @@ class AppleLyricsView extends StatefulWidget {
 }
 
 class _AppleLyricsViewState extends State<AppleLyricsView> {
-  /// 当前行行顶距歌词视口顶部的距离（等于 MeiloX 的 `lyricOffset = 48.dp`）
-  static const double _focusOffset = 48;
-
-  /// 每行水平内缩：外层 12dp + 行内 16dp = 28dp
-  static const double _hInset = 28;
-  static const double _vPad = 8;
   static const double _rowSeparation = 1;
-
-  static const double _mainFontSize = 28;
-  static const double _transFontSize = 18;
 
   /// 每远一行增加的模糊 sigma（逻辑像素，约等于 MeiloX 的 3px @ ~2.75x）
   static const double _blurPerLine = 1.1;
@@ -166,10 +200,14 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
     });
   }
 
-  TextStyle _mainStyle(TextStyle inherited, Color color) {
+  TextStyle _mainStyle(
+    TextStyle inherited,
+    Color color,
+    _LyricMetrics m,
+  ) {
     return inherited.merge(
       TextStyle(
-        fontSize: _mainFontSize,
+        fontSize: m.mainSize,
         height: 1.2,
         fontWeight: FontWeight.w700,
         letterSpacing: 0,
@@ -178,10 +216,14 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
     );
   }
 
-  TextStyle _transStyle(TextStyle inherited, Color color) {
+  TextStyle _transStyle(
+    TextStyle inherited,
+    Color color,
+    _LyricMetrics m,
+  ) {
     return inherited.merge(
       TextStyle(
-        fontSize: _transFontSize,
+        fontSize: m.transSize,
         height: 1.2,
         fontWeight: FontWeight.w700,
         letterSpacing: 0,
@@ -190,7 +232,12 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
     );
   }
 
-  void _measure(double width, TextScaler scaler, TextStyle inherited) {
+  void _measure(
+    double width,
+    _LyricMetrics m,
+    TextScaler scaler,
+    TextStyle inherited,
+  ) {
     if (_offsets != null &&
         _cachedWidth == width &&
         _cachedScaler == scaler &&
@@ -198,9 +245,9 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
         identical(_cachedLines, widget.lines)) {
       return;
     }
-    final contentWidth = (width - _hInset * 2).clamp(60.0, 2400.0);
-    final mainStyle = _mainStyle(inherited, Colors.white);
-    final transStyle = _transStyle(inherited, Colors.white);
+    final contentWidth = (width - m.hInset * 2).clamp(60.0, 2400.0);
+    final mainStyle = _mainStyle(inherited, Colors.white, m);
+    final transStyle = _transStyle(inherited, Colors.white, m);
 
     final offsets = <double>[];
     double acc = 0;
@@ -220,7 +267,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
         )..layout(maxWidth: contentWidth);
         h += 2 + trTp.height;
       }
-      final rowH = _vPad * 2 + h + _rowSeparation + 0.5;
+      final rowH = m.vPad * 2 + h + _rowSeparation + 0.5;
       acc += rowH;
     }
     _offsets = offsets;
@@ -241,13 +288,19 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
 
   @override
   Widget build(BuildContext context) {
+    watchPerfMode(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final height = constraints.maxHeight;
-        final scaler = MediaQuery.textScalerOf(context);
+        final m = _LyricMetrics.of(width);
+        // 歌词页空间有限：限制系统字体放大上限（1.2×），避免老人机 / 大字体
+        // 模式下歌词字号过大、频繁折行并与控制栏重叠。
+        final scaler = MediaQuery.textScalerOf(
+          context,
+        ).clamp(maxScaleFactor: 1.2);
         final inherited = DefaultTextStyle.of(context).style;
-        _measure(width, scaler, inherited);
+        _measure(width, m, scaler, inherited);
 
         final active = _active;
         final inactiveAlpha = _browsing ? 0.55 : 0.30;
@@ -276,7 +329,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
-            padding: EdgeInsets.only(top: _focusOffset, bottom: height),
+            padding: EdgeInsets.only(top: m.focusOffset, bottom: height),
             itemCount: widget.lines.length,
             itemBuilder: (context, i) {
               final line = widget.lines[i];
@@ -284,18 +337,20 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
               final distance = (i - active).abs().clamp(0, _maxBlurDistance);
               final alpha = isActive ? 1.0 : inactiveAlpha;
               final transAlpha = isActive ? 0.4 : alpha * 0.4;
-              final blurred = !_browsing && distance > 0;
+              // 流畅模式（老设备）关闭逐行高斯模糊，避免多行 ImageFiltered 的
+              // saveLayer 开销；仅保留透明度与缩放区分当前行。
+              final blurred = !perfMode.lite && !_browsing && distance > 0;
               final offsets = _offsets;
               final rowHeight = offsets != null && i + 1 < offsets.length
                   ? offsets[i + 1] - offsets[i]
                   : null;
 
               Widget content = Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  _hInset,
-                  _vPad,
-                  _hInset,
-                  _vPad + _rowSeparation,
+                padding: EdgeInsets.fromLTRB(
+                  m.hInset,
+                  m.vPad,
+                  m.hInset,
+                  m.vPad + _rowSeparation,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,6 +362,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
                       style: _mainStyle(
                         inherited,
                         Colors.white.withValues(alpha: alpha),
+                        m,
                       ),
                     ),
                     if (line.translation.isNotEmpty) ...[
@@ -317,6 +373,7 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
                         style: _transStyle(
                           inherited,
                           Colors.white.withValues(alpha: transAlpha),
+                          m,
                         ),
                       ),
                     ],
@@ -359,7 +416,10 @@ class _AppleLyricsViewState extends State<AppleLyricsView> {
           ),
         );
 
-        return list;
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: list,
+        );
       },
     );
   }

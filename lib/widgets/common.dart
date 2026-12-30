@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../api/netease_client.dart' show kUserAgent;
 import '../models.dart';
+import '../perf_mode.dart';
 import '../theme.dart';
 
 void showToast(BuildContext context, String message) {
@@ -69,14 +70,25 @@ class _NetImageState extends State<NetImage> {
     }
   }
 
+  /// 实际请求 / 解码的图片边长：流畅模式（老设备）下缩小约 25%，
+  /// 降低下载流量、解码内存与纹理上传开销。
+  int? get _requestSize {
+    final req = widget.requestSize;
+    if (req == null) return null;
+    if (!perfMode.lite) return req;
+    final scaled = (req * 0.75).round();
+    return scaled < 48 ? 48 : scaled;
+  }
+
   /// 生成候选加载地址：原图 → 网易云备用节点 → 公共图片代理（仅移动/桌面端）。
   /// 结果按 url + requestSize 缓存，列表重建时不再重复解析字符串。
   List<String> _candidates() {
     final raw = widget.url;
     if (raw.isEmpty) return const [];
-    final key = '$raw|${widget.requestSize}';
+    final req = _requestSize;
+    final key = '$raw|$req';
     if (_urlKey == key && _urls != null) return _urls!;
-    final primary = widget.requestSize != null ? sizedPic(raw, widget.requestSize!) : raw;
+    final primary = req != null ? sizedPic(raw, req) : raw;
     final list = <String>[primary];
     if (!kIsWeb) {
       final uri = Uri.tryParse(primary);
@@ -104,7 +116,7 @@ class _NetImageState extends State<NetImage> {
   int? _cacheWidth(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final w = widget.width;
-    final req = widget.requestSize;
+    final req = _requestSize;
     if (w != null && w > 0) {
       var px = (w * dpr).ceil();
       if (req != null && px > req) px = req;
@@ -116,6 +128,7 @@ class _NetImageState extends State<NetImage> {
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    watchPerfMode(context);
     final placeholder = Container(
       width: widget.width,
       height: widget.height,
@@ -135,7 +148,9 @@ class _NetImageState extends State<NetImage> {
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
-      filterQuality: widget.filterQuality ?? FilterQuality.medium,
+      filterQuality:
+          widget.filterQuality ??
+          (perfMode.lite ? FilterQuality.low : FilterQuality.medium),
       cacheWidth: _cacheWidth(context),
       gaplessPlayback: true,
       // 网易云 CDN 会拒绝无 UA 的请求；Web 端由浏览器处理

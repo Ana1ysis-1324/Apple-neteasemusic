@@ -395,6 +395,22 @@ flutter build apk --release
 
 签名配置在 `android/app/build.gradle.kts`：读取 `android/key.properties` 中的 `storePassword` / `keyAlias` / `keyPassword` / `storeFile`，使用 `android/keystore/release.jks` 做 release 签名。**仓库不包含 keystore 与口令**；克隆后若没有 `key.properties`，构建会自动退回 debug 签名，可直接 `flutter build apk --release` 安装测试，正式发布请替换为自己的 keystore。
 
+### 老设备（Android 7.0+）适配与「流畅模式」
+
+- `android/app/build.gradle.kts` 显式设置 `minSdk = 24`（Android 7.0 / Nougat）；已发布 APK 经 `aapt2 dump badging` 校验为 `minSdkVersion:'24'`，原生库含 `arm64-v8a` / `armeabi-v7a` / `x86_64`，Android 7.0 设备可直接安装。
+- 新增平台通道 `com.applemusic.apple_music_netease/device`（`MainActivity.kt` 的 `getDeviceProfile`）上报 `sdkInt` / `totalMemMb` / `lowRamDevice` / `cores` / 机型信息；Dart 侧 `lib/perf_mode.dart` 的 `PerformanceMode`（全局单例 `perfMode`）按偏好 `'auto' | 'on' | 'off'`（`SharedPreferences` 键 `perf_lite_mode`）决定是否启用流畅模式：自动模式在 Android 8.1 及以下（API ≤ 27）或内存小于 3GB / 系统低内存标记时开启；通过 `PerformanceScope`（`InheritedNotifier`）让依赖组件在模式切换时自动重建。
+- 流畅模式（`perfMode.lite`）改动点：
+  - `main.dart`：跳过 `GlassHost.precache`，不包裹 `GlassHost`；
+  - `widgets/glass.dart`：`LiquidGlass` 改用静态半透明的 `GlassFallback` 表面，投影只保留小半径（blur 8）；
+  - `widgets/meilox_ui.dart`：`MeiloXTopGlass` 与 `GlassBarBackground` 不创建 `GlassSurface`、不监听返回手势；
+  - `widgets/common.dart`：`NetImage` 请求与解码边长缩小约 25%（`_requestSize`），`filterQuality` 降为 `low`；
+  - `widgets/lyrics_view.dart`：关闭歌词非当前行的逐行 `ImageFiltered` 高斯模糊；歌词字号 / 内边距按宽度自适应（`_LyricMetrics`，每行约 11 个汉字，320dp 窄屏主字号约 25.7sp），并把系统字体缩放上限钳制在 1.2×，避免大字体模式下歌词折行过多；
+  - `pages/now_playing_page.dart`：歌词页 / 宽屏歌词面板跳过 `ShaderMask` 渐隐遮罩（离屏层 + 着色器），流畅模式下改用纯渐变的底部遮罩覆盖控制栏区域，避免歌词透到进度条和按钮上；遮罩层常驻，控制栏显隐只切换其 `AnimatedOpacity`（240ms / 180ms，与底部控制栏同步），避免子树结构切换导致 `AppleLyricsView` State 重建、歌词闪跳；环境背景色切换动画时长置 0；
+  - `pages/now_playing_page.dart` 小屏紧凑布局（`_PlayMetrics`）：逻辑宽度 < 360dp 或高度 < 640dp（如 320×480、320×533 的老播放器）时，顶栏 68→52、底栏固定高度 254→172（压缩间距、控制按钮 64→52、工具栏 48→40），歌词与控制栏不再互相挤压；常规大屏参数完全不变；
+  - `pages/root_shell.dart`：首页背景只保留一层底色渐变，去掉 4 层全屏径向光斑叠加。
+- `pages/settings_page.dart`：新增「设置 → 性能 → 流畅模式（老设备优化）」选择面板（自动 / 始终开启 / 始终关闭），并显示自动检测到的设备信息。
+- 分包构建：`flutter build apk --release --split-per-abi` 产出 `app-armeabi-v7a-release.apk`（32 位，约 49 MB，versionCode 1034）、`app-arm64-v8a-release.apk`（约 51 MB，versionCode 2034）、`app-x86_64-release.apk`；Flutter 会给分包 versionCode 加 ABI 前缀（1=armeabi-v7a、2=arm64-v8a），因此可直接覆盖安装已发布的通用 1.7.2 包（versionCode 34）。老设备（Android 7.0 时代）优先分发 `armeabi-v7a` 32 位包，体积更小且 64 位 Android 7 设备同样兼容 32 位应用。`build/releases/` 下对应文件为 `apple_music_netease-v1.7.2-android7-lite-armeabi-v7a.apk` 与 `apple_music_netease-v1.7.2-android7-lite-arm64-v8a.apk`，签名与 v1.7.2 通用包一致（debug 证书 SHA-256 `f677f512…`）。
+
 验证方式：
 
 ```bash

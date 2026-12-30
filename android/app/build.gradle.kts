@@ -28,7 +28,8 @@ android {
         applicationId = "com.applemusic.apple_music_netease"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // 最低支持 Android 7.0（API 24，Nougat）；Flutter 默认值同为 24，这里显式写出。
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

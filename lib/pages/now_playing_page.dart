@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' hide RepeatMode;
 
 import '../app_scope.dart';
 import '../models.dart';
+import '../perf_mode.dart';
 import '../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
@@ -66,6 +67,103 @@ class _Dims {
 
   /// 底部控制区固定高度（不含底部安全区）：42 + 34 + 64 + 34 + (16 + 48) + 16
   static const double footerBase = 254;
+}
+
+/// 播放页尺寸度量：大屏常规布局与紧凑布局（矮屏 / 窄屏老播放器，如 320×480、
+/// 320×533）各一套参数。
+///
+/// 触发条件：逻辑宽度 < 360dp 或逻辑高度 < 640dp。紧凑布局压缩顶栏高度、
+/// 顶栏与底部控制区的间距和图标尺寸，把空间让给歌词；歌词字号在
+/// [AppleLyricsView] 内另按可用宽度自适应。
+class _PlayMetrics {
+  const _PlayMetrics({
+    required this.compact,
+    required this.handleTop,
+    required this.headerTop,
+    required this.headerSize,
+    required this.headerInset,
+    required this.controlsGap,
+    required this.transportH,
+    required this.transportGlyph,
+    required this.toolbarSize,
+    required this.toolbarGlyph,
+    required this.afterTransportGap,
+    required this.beforeToolbarGap,
+    required this.footerBottomGap,
+    required this.footerHeight,
+  });
+
+  final bool compact;
+
+  /// 拖拽条距安全区顶部的内缩。
+  final double handleTop;
+
+  /// 顶栏距安全区顶部、顶栏高度与左右内缩。
+  final double headerTop;
+  final double headerSize;
+  final double headerInset;
+
+  /// 进度条 → 播放控制行的间距。
+  final double controlsGap;
+
+  /// 播放控制行高度 / 圆形触区直径 / 图标尺寸。
+  final double transportH;
+  final double transportGlyph;
+
+  /// 底部工具栏按钮触区与图标尺寸。
+  final double toolbarSize;
+  final double toolbarGlyph;
+
+  /// 播放控制行 → 工具栏的间距、工具栏前的额外留白、底部安全区上方间距。
+  final double afterTransportGap;
+  final double beforeToolbarGap;
+  final double footerBottomGap;
+
+  /// 底部控制区固定高度（不含 safeBottom），必须与 [_Footer] 内各段之和一致。
+  final double footerHeight;
+
+  static const _PlayMetrics regular = _PlayMetrics(
+    compact: false,
+    handleTop: _Dims.handleTopInset,
+    headerTop: _Dims.headerTopInset,
+    headerSize: _Dims.headerSize,
+    headerInset: _Dims.headerInset,
+    controlsGap: _Dims.controlsGap,
+    transportH: 64,
+    transportGlyph: 44,
+    toolbarSize: 48,
+    toolbarGlyph: 24,
+    afterTransportGap: _Dims.controlsGap,
+    beforeToolbarGap: 16,
+    footerBottomGap: 16,
+    // 42 + 34 + 64 + 34 + 16 + 48 + 16
+    footerHeight: _Dims.footerBase,
+  );
+
+  static const _PlayMetrics compactMetrics = _PlayMetrics(
+    compact: true,
+    handleTop: 12,
+    headerTop: 30,
+    headerSize: 52,
+    headerInset: 16,
+    controlsGap: 14,
+    transportH: 52,
+    transportGlyph: 36,
+    toolbarSize: 40,
+    toolbarGlyph: 21,
+    afterTransportGap: 12,
+    beforeToolbarGap: 4,
+    footerBottomGap: 8,
+    // 42 + 14 + 52 + 12 + 4 + 40 + 8
+    footerHeight: 172,
+  );
+
+  factory _PlayMetrics.of(BuildContext context) {
+    final s = MediaQuery.sizeOf(context);
+    return (s.width < 360 || s.height < 640)
+        ? compactMetrics
+        : regular;
+  }
 }
 
 class NowPlayingPage extends StatefulWidget {
@@ -210,13 +308,16 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
   @override
   Widget build(BuildContext context) {
+    watchPerfMode(context);
     final player = AppScope.of(context).player;
     final mq = MediaQuery.of(context);
     final safeTop = mq.padding.top;
     final safeBottom = mq.padding.bottom;
-    final footerH = _Dims.footerBase + safeBottom;
-    final headerTop = safeTop + _Dims.headerTopInset;
-    final lyricTop = headerTop + _Dims.headerSize - _Dims.lyricViewportGap;
+    final m = _PlayMetrics.of(context);
+    final footerH = m.footerHeight + safeBottom;
+    final headerTop = safeTop + m.headerTop;
+    final lyricTop =
+        headerTop + m.headerSize - _Dims.lyricViewportGap;
 
     return ListenableBuilder(
       // 外层只监听低频状态（切歌 / 播放暂停 / 歌词行切换）。
@@ -274,9 +375,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               if (_page != _PlayerPage.cover)
                 Positioned(
                   top: headerTop,
-                  left: _Dims.headerInset,
-                  right: _Dims.headerInset,
-                  height: _Dims.headerSize,
+                  left: m.headerInset,
+                  right: m.headerInset,
+                  height: m.headerSize,
                   child: _Header(
                     player: player,
                     song: song,
@@ -287,7 +388,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
               // ---------- 顶部拖拽条 ----------
               Positioned(
-                top: safeTop + _Dims.handleTopInset - 12,
+                top: safeTop + m.handleTop - 12,
                 left: 0,
                 right: 0,
                 child: _Handle(onClose: () => Navigator.of(context).maybePop()),
@@ -730,9 +831,17 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 64, right: 4),
-      child: ShaderMask(
+    Widget lyrics = RepaintBoundary(
+      child: AppleLyricsView(
+        key: ValueKey('tablet-lyrics-${song.id}'),
+        lines: player.lyrics,
+        activeIndex: player.lyricIndex,
+        onSeek: player.seek,
+      ),
+    );
+    if (!perfMode.lite) {
+      // ShaderMask 需要额外的离屏图层；流畅模式（老设备）省略上下渐隐遮罩。
+      lyrics = ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (rect) => const LinearGradient(
           begin: Alignment.topCenter,
@@ -745,15 +854,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ],
           stops: [0.0, 0.10, 0.86, 1.0],
         ).createShader(rect),
-        child: RepaintBoundary(
-          child: AppleLyricsView(
-            key: ValueKey('tablet-lyrics-${song.id}'),
-            lines: player.lyrics,
-            activeIndex: player.lyricIndex,
-            onSeek: player.seek,
-          ),
-        ),
-      ),
+        child: lyrics,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 64, right: 4),
+      child: lyrics,
     );
   }
 
@@ -773,10 +879,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     required double footerH,
   }) {
     final liked = player.isLiked(song.id);
+    final m = _PlayMetrics.of(context);
     return RepaintBoundary(
       child: Padding(
         padding: EdgeInsets.only(
-          top: safeTop + 38, // 拖拽条 18 + 4 + 间距 16
+          top: safeTop + (m.compact ? 26 : 38), // 拖拽条 18 + 4 + 间距 16
           bottom: footerH,
         ),
         child: Column(
@@ -817,7 +924,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: m.compact ? 10 : 16),
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: _Dims.albumInfoInset,
@@ -875,7 +982,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            SizedBox(height: m.compact ? 12 : 24),
           ],
         ),
       ),
@@ -1001,37 +1108,101 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             }
           }
 
+          Widget lyricsBody = AppleLyricsView(
+            key: ValueKey('lyrics-${song.id}'),
+            lines: player.lyrics,
+            activeIndex: player.lyricIndex,
+            onSeek: player.seek,
+            onRowTap: _showControls,
+            onScrollDirection: (down) {
+              if (down) {
+                _hideControls();
+              } else {
+                _showControls();
+              }
+            },
+            toggleZoneTop: toggleTop,
+            onToggleZoneTap: onToggleZoneTap,
+          );
+          if (perfMode.lite) {
+            // 流畅模式（老设备）不使用 ShaderMask（离屏图层 + 着色器开销），
+            // 改为纯渐变的底部遮罩覆盖控制栏区域：歌词不会再透到进度条 / 按钮上，
+            // 绘制成本仅一次渐变矩形。
+            //
+            // 注意：子树结构必须保持恒定——遮罩层常驻，显隐按钮只改它的透明度。
+            // 如果按 _controlsVisible 决定是否包 Stack，AppleLyricsView 的父级
+            // 结构会在 Stack 与 GestureDetector 间切换，导致其 State 被销毁重建、
+            // 滚动位置归零再跳回当前行，表现为点击空白处时歌词「闪一下」。
+            final endY = (boxH - footerH)
+                .clamp(topStop * boxH, boxH)
+                .toDouble();
+            final fadeSpan = min(0.15 * boxH, max(0.0, endY - topStop * boxH));
+            final startY = max(0.0, endY - fadeSpan);
+            final coverH = max(0.0, boxH - startY);
+            final solid = coverH <= 0
+                ? 0.0
+                : ((endY - startY) / coverH).clamp(0.0, 1.0).toDouble();
+            final Widget cover = (fadeSpan <= 0.5 || solid <= 0.001)
+                ? const ColoredBox(color: Color(0xFF09090B))
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: const [
+                          Color(0x0009090B),
+                          Color(0xFF09090B),
+                          Color(0xFF09090B),
+                        ],
+                        stops: [0.0, solid, 1.0],
+                      ),
+                    ),
+                  );
+            lyricsBody = Stack(
+              fit: StackFit.expand,
+              children: [
+                lyricsBody,
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: coverH,
+                  child: IgnorePointer(
+                    // 与底部控制栏 _Footer 的淡入/淡出时长保持一致。
+                    child: AnimatedOpacity(
+                      opacity: _controlsVisible ? 1 : 0,
+                      duration: Duration(
+                        milliseconds: _controlsVisible ? 240 : 180,
+                      ),
+                      curve: _controlsVisible
+                          ? Curves.easeOut
+                          : Curves.easeIn,
+                      child: cover,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          } else {
+            lyricsBody = ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: colors,
+                stops: stops,
+              ).createShader(rect),
+              child: lyricsBody,
+            );
+          }
+
           return RepaintBoundary(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTapUp: (d) {
                 if (d.globalPosition.dy >= toggleTop) onToggleZoneTap();
               },
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: colors,
-                  stops: stops,
-                ).createShader(rect),
-                child: AppleLyricsView(
-                  key: ValueKey('lyrics-${song.id}'),
-                  lines: player.lyrics,
-                  activeIndex: player.lyricIndex,
-                  onSeek: player.seek,
-                  onRowTap: _showControls,
-                  onScrollDirection: (down) {
-                    if (down) {
-                      _hideControls();
-                    } else {
-                      _showControls();
-                    }
-                  },
-                  toggleZoneTop: toggleTop,
-                  onToggleZoneTap: onToggleZoneTap,
-                ),
-              ),
+              child: lyricsBody,
             ),
           );
         },
@@ -1221,6 +1392,9 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final liked = player.isLiked(song.id);
+    final m = _PlayMetrics.of(context);
+    final titleSize = m.compact ? 15.0 : 16.0;
+    final artistSize = m.compact ? 13.5 : 15.0;
     return Row(
       children: [
         GestureDetector(
@@ -1228,14 +1402,14 @@ class _Header extends StatelessWidget {
           onTap: onCoverTap,
           child: NetImage(
             url: song.cover,
-            width: _Dims.headerSize,
-            height: _Dims.headerSize,
+            width: m.headerSize,
+            height: m.headerSize,
             radius: _Dims.headerCorner,
             requestSize: 240,
             placeholderIconSize: 20,
           ),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: m.compact ? 10 : 12),
         Expanded(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1246,9 +1420,9 @@ class _Header extends StatelessWidget {
                 song.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 20 / 16,
+                style: TextStyle(
+                  fontSize: titleSize,
+                  height: 1.25,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1257,8 +1431,8 @@ class _Header extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 15,
-                  height: 19 / 15,
+                  fontSize: artistSize,
+                  height: 1.25,
                   fontWeight: FontWeight.w400,
                   color: Colors.white.withValues(alpha: 0.4),
                 ),
@@ -1269,15 +1443,15 @@ class _Header extends StatelessWidget {
         _HeaderAction(
           tooltip: '喜欢',
           onTap: player.toggleLike,
-          child: _StarGlyph(liked: liked, size: 24),
+          child: _StarGlyph(liked: liked, size: m.compact ? 22 : 24),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: m.compact ? 8 : 12),
         _HeaderAction(
           tooltip: '更多操作',
           onTap: onMoreTap,
           child: Icon(
             Icons.more_horiz_rounded,
-            size: 22,
+            size: m.compact ? 20 : 22,
             color: Colors.white.withValues(alpha: 0.8),
           ),
         ),
@@ -1329,10 +1503,11 @@ class _HeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final side = _PlayMetrics.of(context).compact ? 30.0 : 34.0;
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(width: 34, height: 34, child: Center(child: child)),
+      child: SizedBox(width: side, height: side, child: Center(child: child)),
     );
     if (tooltip != null) {
       btn = Tooltip(message: tooltip!, child: btn);
@@ -1370,6 +1545,9 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final m = _PlayMetrics.of(context);
+    final glyph = m.transportGlyph;
+    final toolGlyph = m.toolbarGlyph;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1420,9 +1598,9 @@ class _Footer extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(height: _Dims.controlsGap),
+        SizedBox(height: m.controlsGap),
         SizedBox(
-          height: 64,
+          height: m.transportH,
           child: Row(
             children: [
               const Spacer(flex: 4),
@@ -1432,9 +1610,9 @@ class _Footer extends StatelessWidget {
                   child: _TransportButton(
                     tooltip: '上一首',
                     onTap: player.previous,
-                    child: const AppleGlyph(
+                    child: AppleGlyph(
                       kind: AppleGlyphKind.skipBack,
-                      size: 44,
+                      size: glyph,
                     ),
                   ),
                 ),
@@ -1446,8 +1624,8 @@ class _Footer extends StatelessWidget {
                     tooltip: player.playing ? '暂停' : '播放',
                     onTap: player.toggle,
                     child: SizedBox(
-                      width: 44,
-                      height: 44,
+                      width: m.transportH,
+                      height: m.transportH,
                       child: Center(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 180),
@@ -1464,11 +1642,11 @@ class _Footer extends StatelessWidget {
                             ),
                           ),
                           child: player.loadingTrack
-                              ? const SizedBox(
-                                  key: ValueKey('loading'),
-                                  width: 26,
-                                  height: 26,
-                                  child: CircularProgressIndicator(
+                              ? SizedBox(
+                                  key: const ValueKey('loading'),
+                                  width: m.compact ? 22 : 26,
+                                  height: m.compact ? 22 : 26,
+                                  child: const CircularProgressIndicator(
                                     strokeWidth: 2.4,
                                     color: Colors.white,
                                   ),
@@ -1480,7 +1658,7 @@ class _Footer extends StatelessWidget {
                                   kind: player.playing
                                       ? AppleGlyphKind.pause
                                       : AppleGlyphKind.play,
-                                  size: 44,
+                                  size: glyph,
                                 ),
                         ),
                       ),
@@ -1494,9 +1672,9 @@ class _Footer extends StatelessWidget {
                   child: _TransportButton(
                     tooltip: '下一首',
                     onTap: player.next,
-                    child: const AppleGlyph(
+                    child: AppleGlyph(
                       kind: AppleGlyphKind.skipForward,
-                      size: 44,
+                      size: glyph,
                     ),
                   ),
                 ),
@@ -1505,8 +1683,8 @@ class _Footer extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: _Dims.controlsGap),
-        const SizedBox(height: 16),
+        SizedBox(height: m.afterTransportGap),
+        SizedBox(height: m.beforeToolbarGap),
         Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: _Dims.toolbarHorizontal,
@@ -1518,13 +1696,13 @@ class _Footer extends StatelessWidget {
                 tooltip: '歌词',
                 onTap: onToggleLyrics,
                 child: lyricsActive
-                    ? const AppleGlyphBadge(
+                    ? AppleGlyphBadge(
                         kind: AppleGlyphKind.quoteFilled,
-                        glyphSize: 24,
+                        glyphSize: toolGlyph,
                       )
                     : AppleGlyph(
                         kind: AppleGlyphKind.quote,
-                        size: 24,
+                        size: toolGlyph,
                         color: Colors.white.withValues(alpha: 0.55),
                       ),
               ),
@@ -1536,20 +1714,20 @@ class _Footer extends StatelessWidget {
                 tooltip: '播放队列',
                 onTap: onToggleQueue,
                 child: queueActive
-                    ? const AppleGlyphBadge(
+                    ? AppleGlyphBadge(
                         kind: AppleGlyphKind.queue,
-                        glyphSize: 22,
+                        glyphSize: toolGlyph - 2,
                       )
                     : AppleGlyph(
                         kind: AppleGlyphKind.queue,
-                        size: 22,
+                        size: toolGlyph - 2,
                         color: Colors.white.withValues(alpha: 0.55),
                       ),
               ),
             ],
           ),
         ),
-        SizedBox(height: safeBottom + 16),
+        SizedBox(height: safeBottom + m.footerBottomGap),
       ],
     );
   }
@@ -1903,6 +2081,7 @@ class _TransportButtonState extends State<_TransportButton> {
   @override
   Widget build(BuildContext context) {
     final active = _pressed || _flash;
+    final side = _PlayMetrics.of(context).transportH;
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _onDown(),
@@ -1912,8 +2091,8 @@ class _TransportButtonState extends State<_TransportButton> {
       child: AnimatedContainer(
         duration: Duration(milliseconds: active ? 40 : 300),
         curve: Curves.easeOut,
-        width: 64,
-        height: 64,
+        width: side,
+        height: side,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -1975,6 +2154,7 @@ class _PlayModeButtonState extends State<_PlayModeButton> {
     // 顺序播放为「无循环 / 无随机」的常规态，图标稍暗；其余模式高亮。
     final active = widget.mode != PlaybackMode.order;
     final color = Colors.white.withValues(alpha: active ? 0.95 : 0.55);
+    final m = _PlayMetrics.of(context);
     return Tooltip(
       message: '播放模式：$_label',
       child: GestureDetector(
@@ -1984,8 +2164,8 @@ class _PlayModeButtonState extends State<_PlayModeButton> {
         onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         child: SizedBox(
-          width: 48,
-          height: 48,
+          width: m.toolbarSize,
+          height: m.toolbarSize,
           child: Center(
             child: AnimatedScale(
               duration: const Duration(milliseconds: 110),
@@ -2005,7 +2185,7 @@ class _PlayModeButtonState extends State<_PlayModeButton> {
                 child: Icon(
                   _icon,
                   key: ValueKey<PlaybackMode>(widget.mode),
-                  size: 24,
+                  size: m.toolbarGlyph,
                   color: color,
                 ),
               ),
@@ -2057,10 +2237,11 @@ class _ToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final side = _PlayMetrics.of(context).toolbarSize;
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+      child: SizedBox(width: side, height: side, child: Center(child: child)),
     );
     if (tooltip != null) {
       btn = Tooltip(message: tooltip!, child: btn);
@@ -2143,7 +2324,9 @@ class _AmbientBackgroundState extends State<_AmbientBackground> {
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 480),
+        duration: perfMode.lite
+            ? Duration.zero
+            : const Duration(milliseconds: 480),
         curve: Curves.easeOut,
         decoration: BoxDecoration(gradient: _gradient(_tone)),
       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
+import '../perf_mode.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -820,7 +821,33 @@ class _AppBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    watchPerfMode(context);
     final dark = appTheme.isDark;
+    // 流畅模式（老设备）：只保留一层底色渐变，去掉 4 层全屏径向光斑叠加，
+    // 减少整屏过绘（overdraw），降低旧 GPU 的填充压力。
+    if (perfMode.lite) {
+      return IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: dark
+                  ? const [
+                      Color(0xFF16161B),
+                      Color(0xFF0C0C0F),
+                      Color(0xFF000000),
+                    ]
+                  : const [
+                      Color(0xFFF3F2FA),
+                      Color(0xFFFCFCFE),
+                      Color(0xFFFFFFFF),
+                    ],
+            ),
+          ),
+        ),
+      );
+    }
     final bgColors = dark
         ? const [
             Color(0xFF16161B),
