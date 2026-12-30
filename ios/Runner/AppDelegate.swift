@@ -15,7 +15,9 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UsbAudioIos")
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "UsbAudioIos") else {
+      return
+    }
     usbAudio = UsbAudioIos(messenger: registrar.messenger())
   }
 }
@@ -74,7 +76,7 @@ final class UsbAudioIos: NSObject, FlutterStreamHandler {
 
   private func sendDevices() {
     let payload: [String: Any] = ["type": "devices", "devices": currentUsbDevices()]
-    let emit = { [weak self] in
+    let emit: () -> Void = { [weak self] in
       self?.eventSink?(payload)
     }
     if Thread.isMainThread {
