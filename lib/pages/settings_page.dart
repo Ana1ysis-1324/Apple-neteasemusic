@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/netease_client.dart';
+import '../app_info.dart';
 import '../app_scope.dart';
 import '../audio/audio_store.dart';
 import '../models.dart';
@@ -128,9 +130,15 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (picked == null || picked == store.maxCachedSongs) return;
     await store.setMaxCachedSongs(picked);
-    if (mounted) {
-      showToast(context, '缓存上限已设为 $picked 首，超出后自动删除旧缓存');
+    if (mounted) showToast(context, _cacheLimitToast(picked));
+  }
+
+  String _cacheLimitToast(int v) {
+    if (v == AudioStore.maxCacheUnlimited) {
+      return '缓存上限已设为无限制，不再自动清理旧缓存';
     }
+    if (v == 0) return '已关闭歌曲缓存，播放时不再写入本地缓存';
+    return '缓存上限已设为 $v 首，超出后自动删除旧缓存';
   }
 
   Future<void> _pickThemeMode() async {
@@ -662,7 +670,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             children: [
                               _SettingValueRow(
                                 title: '缓存歌曲数量上限',
-                                value: '${store.maxCachedSongs} 首',
+                                value: store.maxCachedSongsLabel,
                                 onTap: _pickCacheLimit,
                               ),
                               const _InsetDivider(),
@@ -685,7 +693,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Padding(
                           padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
                           child: Text(
-                            '播放过的歌曲会自动缓存到本地，再次播放无需重新加载。超过数量上限时，先从只听过一次的歌曲开始，按时间从早到晚删除旧缓存；已下载的歌曲不受上限影响。',
+                            '播放过的歌曲会自动缓存到本地，再次播放无需重新加载。超过数量上限时，先从只听过一次的歌曲开始，按时间从早到晚删除旧缓存；设为「不缓存」时不再写入新缓存（此前已缓存的歌曲会被清除），设为「无限制」时不自动清理。已下载的歌曲不受上限影响。',
                             style: TextStyle(
                               fontSize: 12,
                               color: mText2,
@@ -845,7 +853,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _card(
                           child: Column(
                             children: [
-                              const _AboutRow('版本', '1.7.2 (34)'),
+                              const _AboutRow('版本', kAppVersionLabel),
                               const _InsetDivider(),
                               const _AboutRow('界面风格', 'MeiloX'),
                               const _InsetDivider(),
@@ -1346,16 +1354,29 @@ class _ThemeModeSheet extends StatelessWidget {
   }
 }
 
-/// 缓存歌曲数量上限选择面板。
+/// 缓存歌曲数量上限选择面板：不缓存（0 首）/ 常用上限 / 无限制 / 自定义。
 class _CacheLimitSheet extends StatelessWidget {
   const _CacheLimitSheet({required this.current, required this.options});
 
   final int current;
   final List<int> options;
 
+  Future<void> _pickCustom(BuildContext context) async {
+    final entered = await showDialog<int>(
+      context: context,
+      builder: (_) => _CacheLimitInputDialog(
+        initial: current > 0 ? '$current' : '',
+      ),
+    );
+    if (entered == null || !context.mounted) return;
+    Navigator.of(context).pop(entered);
+  }
+
   @override
   Widget build(BuildContext context) {
     watchAppTheme(context);
+    final presets = options.where((v) => v > 0).toList()..sort();
+    final custom = current > 0 && !presets.contains(current);
     return SafeArea(
       top: false,
       child: Container(
@@ -1396,37 +1417,191 @@ class _CacheLimitSheet extends StatelessWidget {
                   style: TextStyle(fontSize: 12.5, color: mText2, height: 1.4),
                 ),
               ),
-              for (final v in options)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(context).pop(v),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$v 首',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w500,
-                              color: mText,
+              if (options.contains(0))
+                _option(
+                  context,
+                  value: 0,
+                  label: '不缓存',
+                  desc: '播放时不再把歌曲缓存到本地，此前已缓存的会被清除',
+                  selected: current == 0,
+                ),
+              for (final v in presets)
+                _option(context, value: v, label: '$v 首', selected: current == v),
+              if (options.contains(AudioStore.maxCacheUnlimited))
+                _option(
+                  context,
+                  value: AudioStore.maxCacheUnlimited,
+                  label: '无限制',
+                  desc: '不自动清理旧缓存，占用空间需手动清除',
+                  selected: current == AudioStore.maxCacheUnlimited,
+                ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _pickCustom(context),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '自定义',
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w500,
+                                color: mText,
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 2),
+                            Text(
+                              custom
+                                  ? '当前为 $current 首，点击可修改'
+                                  : '输入 ${AudioStore.minCustomCacheSongs}–${AudioStore.maxCustomCacheSongs} 之间的数量',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: mText2,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
                         ),
-                        if (v == current)
-                          Icon(Icons.check_rounded, size: 22, color: mAccent),
-                      ],
-                    ),
+                      ),
+                      if (custom)
+                        Icon(Icons.check_rounded, size: 22, color: mAccent),
+                    ],
                   ),
                 ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _option(
+    BuildContext context, {
+    required int value,
+    required String label,
+    String? desc,
+    required bool selected,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w500,
+                      color: mText,
+                    ),
+                  ),
+                  if (desc != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      desc,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: mText2,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (selected) Icon(Icons.check_rounded, size: 22, color: mAccent),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 自定义缓存上限输入框：返回 1–99999 之间的整数，取消返回 null。
+class _CacheLimitInputDialog extends StatefulWidget {
+  const _CacheLimitInputDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_CacheLimitInputDialog> createState() => _CacheLimitInputDialogState();
+}
+
+class _CacheLimitInputDialogState extends State<_CacheLimitInputDialog> {
+  late final TextEditingController _ctrl;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final v = int.tryParse(_ctrl.text.trim());
+    if (v == null ||
+        v < AudioStore.minCustomCacheSongs ||
+        v > AudioStore.maxCustomCacheSongs) {
+      setState(() {
+        _error =
+            '请输入 ${AudioStore.minCustomCacheSongs}–${AudioStore.maxCustomCacheSongs} 之间的整数';
+      });
+      return;
+    }
+    Navigator.of(context).pop(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('自定义缓存上限'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(5),
+        ],
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        decoration: InputDecoration(
+          suffixText: '首',
+          hintText: '例如 300',
+          errorText: _error,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('确定')),
+      ],
     );
   }
 }

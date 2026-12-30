@@ -3,6 +3,7 @@
 /// - 播放歌曲时自动把音频流缓存到本地文件，再次播放优先使用本地文件；
 /// - 缓存数量超过设置的上限时自动清理：先从只听过一次（`playCount <= 1`）的
 ///   歌曲里按最近播放时间从早到晚删除，不够再删听过多次的旧缓存；
+/// - 上限可设为 0（不缓存）、正整数或无限（不自动清理）；
 /// - 「下载」是用户主动保存的离线歌曲，不受缓存数量上限影响，只能手动删除。
 library;
 
@@ -113,16 +114,20 @@ class AudioStore extends ChangeNotifier {
 
   static const int defaultMaxCachedSongs = 50;
 
-  /// 设置页可选的缓存数量上限。
+  /// 缓存上限取值：`0` 表示不缓存，[maxCacheUnlimited] 表示无限制，正整数为最多保留的首数。
+  static const int maxCacheUnlimited = -1;
+
+  /// 自定义上限允许的范围。
+  static const int minCustomCacheSongs = 1;
+  static const int maxCustomCacheSongs = 99999;
+
+  /// 设置页提供的固定选项：0 = 不缓存，50 / 200 = 常用上限，-1 = 无限制；
+  /// 其余正整数由「自定义」输入。
   static const List<int> maxCacheOptions = <int>[
-    10,
-    20,
-    30,
+    0,
     50,
-    100,
     200,
-    500,
-    1000,
+    maxCacheUnlimited,
   ];
 
   Directory? _cacheDir;
@@ -143,6 +148,20 @@ class AudioStore extends ChangeNotifier {
 
   bool get ready => _ready;
   int get maxCachedSongs => _maxCachedSongs;
+
+  /// 上限设为 0 首：播放时不再自动缓存歌曲。
+  bool get cacheDisabled => _maxCachedSongs == 0;
+
+  /// 上限设为无限制：不自动清理旧缓存。
+  bool get cacheUnlimited => _maxCachedSongs < 0;
+
+  /// 设置页展示用的上限文案。
+  String get maxCachedSongsLabel {
+    if (cacheUnlimited) return '无限制';
+    if (cacheDisabled) return '不缓存';
+    return '$_maxCachedSongs 首';
+  }
+
   int get cacheCount => _cache.length;
   int get cacheBytes =>
       _cache.values.fold<int>(0, (sum, e) => sum + e.sizeBytes);
@@ -164,7 +183,11 @@ class AudioStore extends ChangeNotifier {
       await _cacheDir!.create(recursive: true);
       await _downloadDir!.create(recursive: true);
       final saved = _prefs.getInt('audio_cache_max');
-      _maxCachedSongs = (saved != null && saved >= 1)
+      // 旧版本只会保存 >= 1 的值；现在 0（不缓存）与 -1（无限制）也是合法取值。
+      _maxCachedSongs =
+          (saved != null &&
+              saved >= maxCacheUnlimited &&
+              saved <= maxCustomCacheSongs)
           ? saved
           : defaultMaxCachedSongs;
       await _loadIndex(_cacheDir!, _cache);
@@ -242,6 +265,8 @@ class AudioStore extends ChangeNotifier {
       await recordPlay(song);
       return;
     }
+    // 上限设为 0 首（不缓存）时不再写入新的缓存文件。
+    if (cacheDisabled) return;
     if (_cachingIds.contains(song.id)) {
       _pendingPlays[song.id] = (_pendingPlays[song.id] ?? 0) + 1;
       return;
@@ -367,7 +392,7 @@ class AudioStore extends ChangeNotifier {
   /* ============================ 设置 / 清理 ============================ */
 
   Future<void> setMaxCachedSongs(int value) async {
-    if (value < 1) return;
+    if (value < maxCacheUnlimited || value > maxCustomCacheSongs) return;
     _maxCachedSongs = value;
     await _prefs.setInt('audio_cache_max', value);
     await _trimCache(notify: false);
@@ -407,7 +432,9 @@ class AudioStore extends ChangeNotifier {
       _cache.remove(id);
       changed = true;
     }
-    if (_cache.length > _maxCachedSongs) {
+    // 无限制：不按数量清理（仍会移除文件已丢失的失效记录）。
+    // 0 首：上限为 0，下面会把全部缓存条目清空。
+    if (!cacheUnlimited && _cache.length > _maxCachedSongs) {
       final list = _cache.values.toList();
       list.sort((a, b) {
         final aOnce = a.playCount <= 1 ? 0 : 1;
