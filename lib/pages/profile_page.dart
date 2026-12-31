@@ -14,7 +14,7 @@ import '../widgets/meilox_ui.dart';
 import '../widgets/mini_player.dart';
 import 'login_sheet.dart';
 
-/// 个人资料页：个人信息、关注 / 粉丝、账号等级、听歌时长、听歌足迹、
+/// 个人资料页：个人信息、关注 / 粉丝、账号等级、听歌时长（网易云总收听时长）、
 /// 听歌排行（网易云）与历史听歌记录（本应用内记录）。
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -32,6 +32,12 @@ class _ProfilePageState extends State<ProfilePage> {
   UserDetail? _detail;
   bool _detailLoading = false;
   String? _detailError;
+
+  /// 网易云总收听时长（秒）；null 表示未获取到数据。
+  int? _listenSeconds;
+  bool _listenLoading = false;
+  String? _listenError;
+  int _listenReq = 0;
 
   /// 听歌排行类型：1 = 最近一周，0 = 所有时间。
   int _recordType = 1;
@@ -77,6 +83,9 @@ class _ProfilePageState extends State<ProfilePage> {
         _detail = null;
         _detailError = null;
         _detailLoading = false;
+        _listenSeconds = null;
+        _listenError = null;
+        _listenLoading = false;
         _records = const [];
         _recordError = null;
         _recordLoading = false;
@@ -85,6 +94,8 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     _detail = null;
     _detailError = null;
+    _listenSeconds = null;
+    _listenError = null;
     _records = const [];
     _recordError = null;
     unawaited(_loadAll());
@@ -95,7 +106,37 @@ class _ProfilePageState extends State<ProfilePage> {
     final uid = _uid;
     if (api == null || uid <= 0) return;
     if (force) api.invalidateUserCaches(uid);
-    await Future.wait([_loadDetail(uid), _loadRecords(uid)]);
+    await Future.wait([
+      _loadDetail(uid),
+      _loadListenTotal(uid),
+      _loadRecords(uid),
+    ]);
+  }
+
+  /// 读取网易云「总收听时长」（`/api/content/activity/listen/data/total`）。
+  Future<void> _loadListenTotal(int uid) async {
+    final api = _api;
+    if (api == null) return;
+    final req = ++_listenReq;
+    setState(() {
+      _listenLoading = true;
+      _listenError = null;
+    });
+    try {
+      final sec = await api.listenTotalSeconds();
+      if (!mounted || req != _listenReq || _uid != uid) return;
+      setState(() {
+        _listenSeconds = sec;
+        _listenLoading = false;
+      });
+    } catch (e) {
+      if (!mounted || req != _listenReq || _uid != uid) return;
+      setState(() {
+        _listenSeconds = null;
+        _listenLoading = false;
+        _listenError = e is ApiException ? e.message : '获取听歌时长失败';
+      });
+    }
   }
 
   Future<void> _loadDetail(int uid) async {
@@ -182,7 +223,7 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: mGrouped,
       extendBody: true,
       bottomNavigationBar: const MiniPlayer(safeBottom: true),
-      // 监听本地听歌统计：播放时累计的时长 / 足迹 / 历史记录实时刷新。
+      // 监听本地历史记录：播放歌曲时写入的记录实时刷新。
       body: ListenableBuilder(
         listenable: listen,
         builder: (context, _) => RefreshIndicator(
@@ -270,9 +311,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _box(_heroCard(d)),
       _box(_infoCard(d)),
       _box(_sectionLabel('听歌时长')),
-      _box(_listenDurationCard(listen)),
-      _box(_sectionLabel('听歌足迹')),
-      _box(_footprintCard(listen)),
+      _box(_listenDurationCard()),
       _box(_sectionLabel('听歌排行')),
       _box(_rankCard(player)),
       _box(_sectionLabel('历史听歌记录')),
@@ -506,174 +545,116 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /* ============================ 听歌时长 ============================ */
 
-  Widget _listenDurationCard(ListenStore listen) {
-    final total = listen.totalSeconds;
-    final today = listen.todaySeconds;
-    final week = listen.weekSeconds;
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+  /// 听歌时长来自网易云「总收听时长」接口（`/api/content/activity/listen/data/total`）。
+  Widget _listenDurationCard() {
+    final seconds = _listenSeconds;
+    final Widget content;
+    if (_listenLoading && seconds == null) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '累计听歌时长',
-                    style: TextStyle(fontSize: 12.5, color: mText2),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    _formatDurationLong(total),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 25,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: mText,
-                      height: 1.15,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    total > 0 ? '按本应用播放进度统计' : '播放歌曲后自动开始统计',
-                    style: TextStyle(fontSize: 11.5, color: mText3),
-                  ),
-                ],
-              ),
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: mAccent),
             ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _miniStat('今日', _formatDurationShort(today)),
-                const SizedBox(height: 9),
-                _miniStat('本周', _formatDurationShort(week)),
-              ],
+            const SizedBox(width: 10),
+            Text(
+              '正在获取听歌时长…',
+              style: TextStyle(fontSize: 13, color: mText2),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _miniStat(String label, String value) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label, style: TextStyle(fontSize: 12, color: mText2)),
-      const SizedBox(width: 8),
-      ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 64),
-        child: Text(
-          value,
-          textAlign: TextAlign.right,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            color: mText,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    ],
-  );
-
-  /* ============================ 听歌足迹 ============================ */
-
-  Widget _footprintCard(ListenStore listen) {
-    final active30 = listen.activeDaysIn(30);
-    final streak = listen.streakDays;
-    final artists = listen.topArtists(limit: 2);
-    final peak = listen.peakHour;
-    final hasAny = listen.totalSeconds > 0 || listen.history.isNotEmpty;
-    final chips = <String>[
-      '近 30 天听了 $active30 天',
-      '连续听歌 $streak 天',
-      if (artists.isNotEmpty) '最常听：${artists.first.key}',
-      if (peak >= 0)
-        '常在 ${peak.toString().padLeft(2, '0')}:00–${((peak + 1) % 24).toString().padLeft(2, '0')}:00 听歌',
-    ];
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      );
+    } else if (_listenError != null && seconds == null) {
+      content = Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '最近 13 周',
+                  '暂时无法获取听歌时长',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w600,
                     color: mText,
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(height: 4),
                 Text(
-                  hasAny ? '每天的颜色越深，听的歌越多' : '暂无足迹',
-                  style: TextStyle(fontSize: 11.5, color: mText3),
+                  _listenError!,
+                  style: TextStyle(fontSize: 12, color: mText2, height: 1.4),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            _FootprintGrid(secondsOn: listen.secondsOn),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text('少', style: TextStyle(fontSize: 11, color: mText3)),
-                const SizedBox(width: 5),
-                for (final a in const [0.28, 0.5, 0.75, 1.0])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: Container(
-                      width: 11,
-                      height: 11,
-                      decoration: BoxDecoration(
-                        color: mAccent.withValues(alpha: a),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 1),
-                Text('多', style: TextStyle(fontSize: 11, color: mText3)),
-              ],
+          ),
+          TextButton(
+            onPressed: () {
+              final uid = _uid;
+              if (uid > 0) unawaited(_loadListenTotal(uid));
+            },
+            child: Text(
+              '重试',
+              style: TextStyle(color: mAccent, fontWeight: FontWeight.w600),
             ),
-            if (hasAny) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [for (final c in chips) _chip(c)],
-              ),
-            ] else ...[
-              const SizedBox(height: 4),
-              Text(
-                '播放歌曲后，这里会按天记录收听时长并生成足迹',
-                style: TextStyle(fontSize: 12, color: mText2, height: 1.4),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
+      );
+    } else if (seconds == null) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '暂未获取到听歌时长',
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: mText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '网易云未返回该账号的总收听时长（可能需要黑胶会员或未公开该数据）',
+            style: TextStyle(fontSize: 12, color: mText2, height: 1.4),
+          ),
+        ],
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('累计听歌时长', style: TextStyle(fontSize: 12.5, color: mText2)),
+          const SizedBox(height: 5),
+          Text(
+            _formatDurationLong(seconds),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: mText,
+              height: 1.15,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '数据来自网易云音乐账号统计，可能不含其他客户端的部分播放',
+            style: TextStyle(fontSize: 11.5, color: mText3),
+          ),
+        ],
+      );
+    }
+    return _card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: content,
       ),
     );
   }
-
-  Widget _chip(String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: mFill,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: 12, color: mText2, height: 1.2),
-    ),
-  );
 
   /* ============================ 听歌排行 ============================ */
 
@@ -1125,67 +1106,6 @@ class _HistoryTile extends StatelessWidget {
   }
 }
 
-/// 听歌足迹热力图：最近 13 周 × 7 天，每列一周（周一在上）。
-class _FootprintGrid extends StatelessWidget {
-  const _FootprintGrid({required this.secondsOn});
-
-  final int Function(DateTime) secondsOn;
-
-  static const int _weeks = 13;
-
-  @override
-  Widget build(BuildContext context) {
-    watchAppTheme(context);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monday = today.subtract(Duration(days: today.weekday - 1));
-    final start = monday.subtract(Duration(days: (_weeks - 1) * 7));
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = 3.0;
-        final raw = (constraints.maxWidth - gap * (_weeks - 1)) / _weeks;
-        final cell = raw.clamp(8.0, 18.0).toDouble();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: List.generate(7, (row) {
-            return Padding(
-              padding: EdgeInsets.only(bottom: row == 6 ? 0 : gap),
-              child: Row(
-                children: List.generate(_weeks, (col) {
-                  final date = start.add(Duration(days: col * 7 + row));
-                  final future = date.isAfter(today);
-                  final sec = future ? 0 : secondsOn(date);
-                  return Padding(
-                    padding: EdgeInsets.only(
-                      right: col == _weeks - 1 ? 0 : gap,
-                    ),
-                    child: Container(
-                      width: cell,
-                      height: cell,
-                      decoration: BoxDecoration(
-                        color: future ? Colors.transparent : _levelColor(sec),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            );
-          }),
-        );
-      },
-    );
-  }
-
-  static Color _levelColor(int seconds) {
-    if (seconds <= 0) return mFill2;
-    if (seconds < 600) return mAccent.withValues(alpha: 0.28);
-    if (seconds < 1800) return mAccent.withValues(alpha: 0.50);
-    if (seconds < 3600) return mAccent.withValues(alpha: 0.75);
-    return mAccent;
-  }
-}
-
 /* ============================ 时间 / 时长格式化 ============================ */
 
 /// 「2 小时 15 分钟」「15 分钟」「45 秒」。
@@ -1198,18 +1118,6 @@ String _formatDurationLong(int seconds) {
   }
   if (m > 0) return '$m 分钟';
   return '$seconds 秒';
-}
-
-/// 紧凑形式：「2.3 小时」「45 分钟」「30 秒」。
-String _formatDurationShort(int seconds) {
-  if (seconds <= 0) return '0 分钟';
-  if (seconds < 60) return '$seconds 秒';
-  final h = seconds / 3600;
-  if (h >= 1) {
-    final hStr = h >= 10 ? h.round().toString() : h.toStringAsFixed(1);
-    return '$hStr 小时';
-  }
-  return '${(seconds / 60).floor()} 分钟';
 }
 
 /// 历史记录的相对时间：刚刚 / N 分钟前 / 今天 HH:mm / 昨天 HH:mm / 日期。
@@ -1241,7 +1149,7 @@ class ListenHistoryPage extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清空听歌记录'),
-        content: const Text('将清空历史听歌记录列表，累计听歌时长与听歌足迹不受影响。'),
+        content: const Text('将清空本机记录的历史听歌记录列表，此操作不可恢复。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),

@@ -68,7 +68,7 @@ Future<void> main() async {
   final api = NetEaseClient(prefs);
   final store = AudioStore(prefs, api);
   await store.init();
-  // 本地听歌统计（听歌时长 / 听歌足迹 / 历史听歌记录），由播放器在播放时累计。
+  // 本地历史听歌记录，由播放器在开始播放时写入。
   final listenStore = ListenStore(prefs);
   await listenStore.init();
   store.onToast = (msg) {

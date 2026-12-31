@@ -53,7 +53,7 @@ class PlayerController extends ChangeNotifier {
   /// 本地缓存 / 下载管理：播放前优先查本地文件，播放后记录次数并缓存。
   final AudioStore store;
 
-  /// 本地听歌统计：累计听歌时长、每日足迹与历史听歌记录（可为空）。
+  /// 本地历史听歌记录（可为空）。
   final ListenStore? listenStore;
 
   /// 同一首歌短时间内重复触发加载（例如均衡器降级重试）时不重复记播放次数。
@@ -1289,16 +1289,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _onPosition(Duration p) {
-    final prev = position;
     position = p;
     positionListenable.value = p;
-    // 播放进度实际前进时累计听歌时长（暂停 / 拖动进度不计入）。
-    if (playing && !_crossfading) {
-      final delta = p - prev;
-      if (delta > Duration.zero && delta <= const Duration(seconds: 3)) {
-        listenStore?.addSeconds(delta.inMilliseconds / 1000);
-      }
-    }
     // 智能过渡：进入结尾窗口时准备下一首并交叉淡化。
     if (!_crossfading) _maybeStartCrossfade(p);
     final idx = _indexFor(p);

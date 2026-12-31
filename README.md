@@ -6,13 +6,13 @@
 
 - 仓库地址：<https://github.com/Ana1ysis-1324/Apple-neteasemusic>
 - 实现思路：[`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)（架构、加密协议、登录演进、播放器、歌词实现、构建踩坑）
-- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（最新 Android 安装包为 `apple_music_netease-v1.7.4.apk`，按 ABI 拆分包见下文）
+- 最新发布：[Releases](https://github.com/Ana1ysis-1324/Apple-neteasemusic/releases)（最新 Android 安装包为 `apple_music_netease-v1.7.5.apk`，按 ABI 拆分包见下文）
 
 ## 一、已实现功能
 
-- **已下载音乐 / 本地音乐 & 个人资料页（v1.7.4 新增）**：
+- **已下载音乐 / 本地音乐 & 个人资料页（v1.7.4 新增，v1.7.5 调整）**：
   - **媒体库「已下载」分段**：媒体库歌单区的分段栏由「创建的歌单 / 收藏的歌单」扩展为「创建的歌单 / 收藏的歌单 / 已下载」三段（带数量）。「已下载」把离线下载的歌曲与用户自行导入的本地音乐合并成一个列表，顶部显示总首数 / 占用空间 / 本地导入数量，提供「添加本地音乐」（系统文件选择器多选 mp3 / flac / m4a / aac / wav / ogg / opus / ape，复制进应用私有目录 `local_music/` 并读取 ID3v2 / FLAC VORBIS_COMMENT / WAV / MP4 标签补全歌名、歌手、专辑与时长，缺少标签时按「歌手 - 歌名」的文件名规则拆分）、「播放全部 / 随机播放」，点击即播、当前播放高亮。**长按任意歌曲**弹出管理面板：选「移出已下载列表」——本地导入的歌曲删除应用内副本并移出列表（设备上的原始文件不受影响），离线下载的歌曲在允许缓存时转为普通缓存（受缓存上限管理）、关闭缓存时删除文件；选「删除本地文件」——确认后彻底删除该歌曲的本地副本。本地音乐使用负数歌曲 ID，与在线歌曲完全隔离：不支持收藏到「喜欢的音乐」、添加歌单与歌词，播放信息弹层会标注「本地导入（离线可播）」并隐藏下载入口。未登录时媒体库也会显示「已下载音乐」入口卡片。
-  - **个人资料页**：点击首页右上角头像胶囊、媒体库账号行或「设置 → 账号」里的头像 / 昵称区域（未登录先引导登录）进入「个人资料」页，依次展示：**个人信息**（红色渐变头卡：头像、昵称、等级徽章、黑胶会员徽章、签名；关注 / 粉丝 / 歌单 / 动态四项统计；信息卡：网易云音乐 ID 可点击复制、网易云累计听歌（`/api/v1/user/detail/{uid}` 的 `listenSongs`）、加入网易云天数、会员状态）、**听歌时长**（累计时长 + 今日 / 本周，由应用本地按真实播放进度累计）、**听歌足迹**（最近 13 周 × 7 天热力图，按当日听歌秒数分 4 档着色，附「近 30 天听了 N 天 / 连续听歌 N 天 / 最常听歌手 / 常在时段」）、**听歌排行**（可在「最近一周 / 所有时间」间切换，来自网易云 `/weapi/v1/play/record`，取前 10 条并显示播放次数，点击可播放；未公开或接口受限时给出提示与重试）、**历史听歌记录**（最近 6 条预览 + 「查看全部」进入独立页，按天分组、显示相对时间，支持确认清空）。听歌时长 / 足迹 / 历史记录保存在本地 SharedPreferences（`listen_stats_v1`，最多 500 条历史、420 天日统计，4 秒防抖落盘并在切后台时立即写入），与网易云账号数据相互独立。
+  - **个人资料页**：点击首页右上角头像胶囊、媒体库账号行或「设置 → 账号」里的头像 / 昵称区域（未登录先引导登录）进入「个人资料」页，依次展示：**个人信息**（红色渐变头卡：头像、昵称、等级徽章、黑胶会员徽章、签名；关注 / 粉丝 / 歌单 / 动态四项统计；信息卡：网易云音乐 ID 可点击复制、网易云累计听歌（`/api/v1/user/detail/{uid}` 的 `listenSongs`）、加入网易云天数、会员状态）、**听歌时长**（网易云「总收听时长」，来自 weapi `/api/content/activity/listen/data/total`，失败回退 eapi；账号未公开或非会员返回空数据时给出提示与重试）、**听歌排行**（可在「最近一周 / 所有时间」间切换，来自网易云 `/weapi/v1/play/record`，取前 10 条并显示播放次数，点击可播放；未公开或接口受限时给出提示与重试）、**历史听歌记录**（最近 6 条预览 + 「查看全部」进入独立页，按天分组、显示相对时间，支持确认清空）。历史听歌记录保存在本地 SharedPreferences（`listen_stats_v1`，最多 500 条，4 秒防抖落盘并在切后台时立即写入），与网易云账号数据相互独立。听歌足迹因网易云没有按日统计接口，已在 v1.7.5 移除。
 - **USB / 外接独占输出（v1.7.3 新增，Android / Windows / iOS，实验性）**：
   - **Android（USB 独占输出 / 小尾巴直连）**：在「设置 → USB 独占输出」开启后，应用绕过 Android 系统混音器（AudioFlinger），自己通过 `UsbManager` 申请 USB 权限并用内嵌的 **libusb 1.0.27** 直接驱动外接 USB 解码耳放 / 小尾巴（UAC1 / UAC2 Type I PCM 等时传输）。流程：`MediaExtractor` 拉流（复用网易云 Referer / UA 请求头或读取本地缓存文件）→ `MediaCodec` 解码为 PCM（优先请求 float32 输出，保留 16/24 位样本）→ 原生 `libusb_audio.so` 环形缓冲 → 按 UAC 协议解析音频流接口 / 时钟图（UAC2 支持经时钟选择器 / 倍频器找到时钟源）→ SET_CUR 设置采样率并回读校验 → 以固定窗口提交等时传输。无反馈端点使用整数余数包调度（每秒恰好发送 `fs` 帧）；带显式反馈端点的异步端点读取反馈值，经格式修正、5 样本中位数与 1/4 步长平滑后以 Q32 相位累加决定包长，反馈中断时自动退回标称速率。源采样率与设备不一致（如仅支持 48 kHz 的小尾巴播放 44.1 kHz 曲目）时，使用 128 相位 Kaiser 窗 sinc 多相重采样（44.1→48 kHz 单侧 34 抽头，20 kHz 衰减约 −0.22 dB）；支持 16 / 24（3 字节或 4 字节子槽）/ 32 位输出与单声道↔立体声映射。音量默认跟随系统媒体音量（平方律软件衰减），可选「比特完美模式」：保持源采样率、位深与声道，不施加软件音量与重采样（系统媒体音量为 0 时静音；需先调低小尾巴硬件音量，开启前有安全确认弹窗）。设备不在线、未授权、格式不支持、传输失败或拔出时自动回退系统播放器并提示；USB 独占期间智能过渡与均衡器不生效（播放页进度、歌词、切歌、拖动、暂停/继续、单曲循环与自动下一首均正常工作）。原生驱动仅依赖 NDK + CMake，不引入第三方 GPL 库（libusb 为 LGPL-2.1，以独立 `libusb1_0.so` 动态库形式随包分发）。
   - **Windows（WASAPI Exclusive 独占输出）**：在「设置 → 独占输出（WASAPI Exclusive）」开启并选择输出设备（USB DAC / 小尾巴优先排在列表最前）。原生 C++ 引擎（`windows/runner/win_exclusive_audio.cpp`）用 Media Foundation Source Reader 解码网络 / 本地音源为 float32 PCM，再以 **WASAPI 独占模式**（`AUDCLNT_SHAREMODE_EXCLUSIVE`）直接写入所选输出端点，绕过 Windows 混音器与音频引擎。逐项枚举设备支持的独占格式：优先源采样率、源声道、不低于源位深的 16 / 24-in-32 / 24 / 32 位格式；开启「比特完美模式」时先尝试严格匹配（不重采样、关闭软件增益），不支持则回退到最接近的受支持采样率并用 Kaiser 窗 sinc 多相重采样；非比特完美模式下以应用内「应用单独音量」作为软件增益（独占时系统音量合成器不再影响该流）。支持事件回调的驱动走事件驱动渲染，部分驱动拒绝 `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` 时自动退回定时轮询；暂停 / 继续 / 拖动 / 完成判定，以及打开失败、设备被拔出 / 占用、解码失败时从当前位置自动回退系统播放器均已接入。注意：部分 USB 耳机 / 声卡驱动（如仅开放共享模式的 UAC1 游戏耳机）不支持 WASAPI 独占，遇到时自动回退系统输出。
@@ -63,7 +63,7 @@
 
 ### Android
 
-1. 下载 Release 中的 `apple_music_netease-v1.7.4.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
+1. 下载 Release 中的 `apple_music_netease-v1.7.5.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）发送到 Android 手机（Android 7.0+）。
 2. 点击 APK 安装，如提示「未知来源应用」请允许本次安装。
 3. 首次打开：
    - 进入「资料库」→「登录 / 注册」（或在首页每日推荐卡片处点击）→ 点击「打开官方登录页」；
@@ -73,14 +73,14 @@
 5. 若部分歌曲提示无法播放，可到「设置」确认「备用解析音源」已开启，或替换成自己的解析服务地址。
 6. **USB 独占输出（小尾巴 / DAC，v1.7.3）**：用 OTG 线把小尾巴 / USB 解码耳放接到手机 → 打开「设置 → USB 独占输出」→ 在「输出设备」里选择检测到的设备并允许 USB 授权 → 正常播放歌曲即可。设置页下方会显示当前会话状态（如 `48kHz / 24bit · UAC2 · 比特完美`）。设备不支持当前格式或拔出时自动回退系统输出；「比特完美模式」会关闭软件音量，请务必先调低小尾巴硬件音量再开启。注意：Android 开发者选项中的「停用 USB 音频路由」不影响本功能（独占输出不经过系统 USB 音频路由）；独占输出仅支持 PCM 等时传输的 UAC1 / UAC2 设备。
 7. **Android 7.0 老设备**：现有 APK 已含 `armeabi-v7a` 原生库，Android 7.0 设备可直接安装；老设备 / 低配设备首次启动会自动开启「流畅模式」（关闭液态玻璃与重特效），小屏 / 矮屏（逻辑宽 < 360dp 或高 < 640dp）自动启用紧凑播放页布局（缩小顶栏、控制栏与歌词字号，控制栏区域带渐变遮罩，歌词不会与进度条、按钮重叠）。也可在「设置 → 性能 → 流畅模式（老设备优化）」手动切换（自动 / 始终开启 / 始终关闭）。另外提供按 ABI 拆分的更小安装包（由 `flutter build apk --release --split-per-abi` 构建）：
-   - `apple_music_netease-v1.7.4-android7-lite-armeabi-v7a.apk`（32 位，约 49 MB，推荐给 Android 7.0 时代老设备 / 32 位系统，64 位 Android 7 设备也可兼容运行）
-   - `apple_music_netease-v1.7.4-android7-lite-arm64-v8a.apk`（64 位，约 52 MB，给 64 位设备）
-   - 两个分包与 1.7.4 通用包使用相同签名，可直接覆盖安装；分包 versionCode 分别为 `1036`（armeabi-v7a）/ `2036`（arm64-v8a），通用包 versionCode 为 `36`。
+   - `apple_music_netease-v1.7.5-android7-lite-armeabi-v7a.apk`（32 位，约 49 MB，推荐给 Android 7.0 时代老设备 / 32 位系统，64 位 Android 7 设备也可兼容运行）
+   - `apple_music_netease-v1.7.5-android7-lite-arm64-v8a.apk`（64 位，约 52 MB，给 64 位设备）
+   - 两个分包与 1.7.5 通用包使用相同签名，可直接覆盖安装；分包 versionCode 分别为 `1037`（armeabi-v7a）/ `2037`（arm64-v8a），通用包 versionCode 为 `37`。
 
 ### 签名信息
 
 - 包名：`com.applemusic.apple_music_netease`
-- 版本：`1.7.4`（versionCode 36）
+- 版本：`1.7.5`（versionCode 37）
 - 最低系统：Android 7.0（API 24），目标 API 36
 - 签名：Release APK 由项目自签名证书签名。**出于安全考虑，仓库不包含 `android/keystore/release.jks` 与 `android/key.properties`**；克隆源码后若未配置 `key.properties`，构建会自动退回 debug 签名，可直接安装测试。如需自行发布，请生成自己的 keystore 并参考下方格式创建 `android/key.properties`：
 
@@ -93,7 +93,7 @@
 
 ### Windows 桌面版
 
-1. 下载 Release 中的 `apple_music_netease-v1.7.4-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
+1. 下载 Release 中的 `apple_music_netease-v1.7.5-windows-x64.zip` 并解压到任意目录（需 Windows 10/11 x64，网页登录需系统自带或已安装 WebView2 Runtime）。
 2. 双击 `apple_music_netease.exe` 启动；界面直接使用宽屏平板横屏布局（左侧导航 + 右侧内容卡片，播放页左右分栏）。
 3. 登录：在「资料库 → 登录 / 注册」中打开官方网页登录页（内置 WebView2），或使用同一弹层中的「手机号 + 短信验证码」登录。
 4. Windows 端音频由 `just_audio_media_kit`（libmpv）输出；系统均衡器仅 Android 可用，Windows 端均衡器页会显示提示。
@@ -101,7 +101,7 @@
 
 ### iOS（未签名 IPA）
 
-1. 下载 Release 中的 `apple_music_netease-v1.7.4-ios-unsigned.ipa`（arm64，最低 iOS 15.0）。该包由 GitHub Actions 的 macOS runner 云端编译，**不含任何签名**，无法直接安装到未越狱的 iPhone。
+1. 下载 Release 中的 `apple_music_netease-v1.7.5-ios-unsigned.ipa`（arm64，最低 iOS 15.0）。该包由 GitHub Actions 的 macOS runner 云端编译，**不含任何签名**，无法直接安装到未越狱的 iPhone。
 2. 在 Windows 上用 **爱思助手**（工具箱 → IPA 签名）或 **Sideloadly** / **AltStore**，用你自己的 Apple ID 对本 IPA 重签并安装（工具会自动登记设备 UDID）；免费 Apple ID 签名的应用有效期 7 天，过期需重签，同一账号同时最多 3 个自签应用。
 3. iOS 端与 Android 共用同一套 Dart 代码：`just_audio`（AVPlayer）播放、`audio_service` 提供锁屏 / 控制中心媒体控制（Info.plist 已声明 `UIBackgroundModes: audio` 后台播放）、`flutter_inappwebview`（WKWebView）用于官方网页登录；系统均衡器仅 Android 可用。
 4. **USB 外接输出优化（小尾巴，v1.7.3）**：把 USB DAC / 小尾巴接到 iPhone（通过 Lightning / USB-C 转接）→ 「设置 → USB 外接输出优化」开启。系统会自动把声音路由到 USB 设备；应用会在每首歌开始前探测源采样率并把音频会话切到对应采样率、缩短缓冲、关闭混音选项。iOS 系统不允许第三方 App 绕过系统音频服务独占 USB 接口，因此这里是「减少系统重采样的直通优化」而非严格意义的独占，状态栏会显示曲目采样率与实际输出采样率是否匹配。
@@ -138,7 +138,7 @@ lib/
   models.dart                数据模型（含个人资料 UserDetail / 听歌排行条目）、图片地址规范化（fixPic / sizedPic）
   api/
     crypto.dart              weapi（AES-CBC + RSA）与 eapi（AES-ECB）纯 Dart 加密
-    netease_client.dart      网页登录态校验与持久化、搜索/歌单/榜单/歌词/播放地址、个人资料与听歌排行、队列与风控退避
+    netease_client.dart      网页登录态校验与持久化、搜索/歌单/榜单/歌词/播放地址、个人资料、听歌排行与总收听时长、队列与风控退避
   audio/
     audio_store.dart         歌曲自动缓存、缓存上限清理（只听过一次优先）、离线下载、本地音乐导入/移出/删除与本地索引
     local_metadata.dart      本地音频标签解析（ID3v2 / FLAC VORBIS_COMMENT / WAV / MP4），缺省按文件名拆分歌手与歌名
@@ -151,7 +151,7 @@ lib/
   pages/                     根 Shell（液态玻璃底栏）、首页、发现、媒体库、搜索、设置、
                              歌单、歌曲列表、登录弹层、网页登录、全屏播放器、
                              downloaded_music.dart（已下载 / 本地音乐列表与长按管理）、
-                             profile_page.dart（个人资料、听歌排行、足迹与历史记录）
+                             profile_page.dart（个人资料、听歌时长、听歌排行与历史记录）
   widgets/
     adaptive.dart            宽屏判定 usesTabletWide（平板横屏 / Windows 桌面使用平板布局）
     glass.dart               液态玻璃组件 LiquidGlass / GlassStyles（封装 g1455：折射 + 模糊 + 染色 + 边缘高光）
@@ -184,7 +184,9 @@ web/ linux/                  其他平台骨架
 - VIP / 版权受限歌曲的播放取决于账号权益，客户端不做任何绕过；无法获取地址时由备用解析音源兜底。
 - 播放能力（音频输出、后台切换、锁屏控制）请在 Android 真机验证；本仓库的自动化检查主要覆盖加密通道、接口调用与界面渲染。
 - **本地音乐与个人资料的数据来源**：
-  - 「听歌时长 / 听歌足迹 / 历史听歌记录」由应用本地统计（`ListenStore`，保存在本机 `SharedPreferences`），只记录本应用内的播放进度，不代表网易云账号的真实记录；卸载应用或清除应用数据后这些统计会丢失；「清空历史听歌记录」只清空列表，不影响累计听歌时长与听歌足迹。
+  - 「听歌时长」来自网易云 weapi `/api/content/activity/listen/data/total`（社区版 NeteaseCloudMusicApi 的「听歌足迹 - 总收听时长」，返回 `data.totalDuration` 毫秒，失败时回退 eapi `/api/content/activity/listen/data/total`）；该接口需要登录，部分账号或非黑胶会员可能返回空数据，此时页面显示「暂未获取到听歌时长」与说明；请求失败时显示错误与「重试」。
+  - 「历史听歌记录」由应用本地记录（`ListenStore`，保存在本机 `SharedPreferences`，最多 500 条），只记录本应用内的播放行为；卸载应用或清除应用数据后会丢失，「清空历史听歌记录」只清空该列表。
+  - 「听歌足迹」在 v1.7.4 中曾是本地按日统计的热力图；由于网易云没有公开的按日听歌接口（仅有周 / 月 / 年聚合报告，字段单位未确认且需要黑胶会员），v1.7.5 已移除该模块，不再在本地累计听歌秒数。
   - 「听歌排行」来自网易云 `/weapi/v1/play/record`（失败时回退 eapi `/api/v1/play/record`）；若账号在网易云「隐私设置」中关闭了公开听歌排行，接口会返回无权限或空数据，页面会显示提示并允许重新加载。个人资料中的「累计听歌」取网易云用户详情接口的 `listenSongs` 字段，个别账号可能未公开。
   - 本地导入音乐只保存在本机应用目录，使用负数歌曲 ID 与在线歌曲隔离：暂不支持收藏到「喜欢的音乐」、歌词、添加到歌单与下载；长按「移出已下载列表」只会删除应用内的副本，不会删除你在设备其他位置的原文件；离线下载歌曲被移出后会转为普通缓存（受缓存数量上限管理），若缓存上限设为「不缓存」则直接删除文件。
 - **外接独占输出（实验性）**：

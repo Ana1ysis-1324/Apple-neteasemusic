@@ -1315,10 +1315,54 @@ class NetEaseClient extends ChangeNotifier {
     });
   }
 
-  /// 清掉某个用户的资料 / 听歌排行缓存（个人资料页下拉刷新时使用）。
+  /// 网易云总收听时长（秒）。
+  ///
+  /// 对应社区维护版 NeteaseCloudMusicApi 的「听歌足迹 - 总收听时长」：
+  /// `weapi` 通道 `/weapi/content/activity/listen/data/total`，返回
+  /// `data.totalDuration`（毫秒）。需要登录，部分账号 / 非黑胶会员可能返回空数据，
+  /// 此时返回 `null`；请求失败时抛出 [ApiException]。
+  Future<int?> listenTotalSeconds() {
+    return _memo('listentotal', const Duration(minutes: 2), () async {
+      bool ok(Map<String, dynamic>? m) {
+        final d = m?['data'];
+        return m != null &&
+            m['code'] == 200 &&
+            d is Map &&
+            d['totalDuration'] is num;
+      }
+
+      Map<String, dynamic>? j;
+      try {
+        j = await weapiRequest('/api/content/activity/listen/data/total', {});
+      } catch (_) {}
+      if (!ok(j)) {
+        try {
+          final e = await eapiRequest(
+            '/api/content/activity/listen/data/total',
+            {},
+          );
+          if (ok(e)) j = e;
+        } catch (_) {}
+      }
+      if (ok(j)) {
+        final d = j!['data'] as Map;
+        final ms = (d['totalDuration'] as num).toInt();
+        return ms <= 0 ? null : ms ~/ 1000;
+      }
+      // code 200 但 data / totalDuration 为空：账号未公开或需要黑胶会员。
+      if (j != null && j['code'] == 200) return null;
+      final msg = (j?['message'] ?? j?['msg'] ?? '').toString();
+      throw ApiException(msg.isEmpty ? '获取听歌时长失败' : msg);
+    });
+  }
+
+  /// 清掉某个用户的资料 / 听歌排行 / 听歌时长缓存（个人资料页下拉刷新时使用）。
   void invalidateUserCaches(int uid) {
     _mem.removeWhere(
-      (k, _) => k == 'userdetail:$uid' || k.startsWith('userrecord:$uid:'),
+      (k, _) =>
+          k == 'userdetail:$uid' ||
+          k.startsWith('userrecord:$uid:') ||
+          k == 'listentotal',
     );
   }
 

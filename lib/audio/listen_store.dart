@@ -1,11 +1,11 @@
-/// 本地听歌统计：听歌时长、每日听歌分布（听歌足迹）与历史听歌记录。
+/// 本地历史听歌记录。
 ///
-/// 网易云接口不提供「听歌时长」等数据，因此由本应用在播放时自行累计：
-/// - 每首歌开始播放时记一条历史记录（同一首歌 30 秒内不重复记）；
-/// - 播放进度每前进 1 秒累计 1 秒听歌时长，并按自然日汇总（用于足迹热力图）。
+/// 网易云接口没有「历史听歌记录」的公开接口（听歌排行只保留近 7 天 / 历史 Top 榜），
+/// 因此由本应用在每首歌开始播放时记一条记录（同一首歌 30 秒内不重复记）。
 ///
 /// 数据保存在 `SharedPreferences` 的 `listen_stats_v1` 键中（JSON），
-/// 写入做了 4 秒防抖，读取与统计不涉及网络。
+/// 写入做了 4 秒防抖，读取与记录不涉及网络。
+/// （旧版本曾在该键里写入 total / daily 字段，现在只读取 history，其余忽略。）
 library;
 
 import 'dart:async';
@@ -87,17 +87,11 @@ class ListenStore extends ChangeNotifier {
 
   static const String _prefsKey = 'listen_stats_v1';
   static const int _maxHistory = 500;
-  static const int _maxDailyDays = 420;
 
-  int _totalSeconds = 0;
-  final Map<String, int> _daily = <String, int>{};
   final List<ListenRecord> _history = <ListenRecord>[];
 
-  /// 不足 1 秒的累计余量。
-  double _subSecond = 0;
   Timer? _flushTimer;
   bool _dirty = false;
-  DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
   /* ============================ 读取 / 保存 ============================ */
 
@@ -107,14 +101,6 @@ class ListenStore extends ChangeNotifier {
       if (raw == null || raw.isEmpty) return;
       final j = jsonDecode(raw);
       if (j is! Map) return;
-      _totalSeconds = (j['total'] as num?)?.toInt() ?? 0;
-      final d = j['daily'];
-      if (d is Map) {
-        d.forEach((k, v) {
-          final sec = (v as num?)?.toInt() ?? 0;
-          if (sec > 0) _daily[k.toString()] = sec;
-        });
-      }
       final h = j['history'];
       if (h is List) {
         for (final item in h.whereType<Map>()) {
@@ -126,7 +112,6 @@ class ListenStore extends ChangeNotifier {
           if (_history.length >= _maxHistory) break;
         }
       }
-      _pruneDaily();
     } catch (e) {
       debugPrint('ListenStore init failed: $e');
     }
@@ -140,28 +125,17 @@ class ListenStore extends ChangeNotifier {
     });
   }
 
-  /// 立即把统计数据写入本地存储。
+  /// 立即把历史记录写入本地存储。
   Future<void> flush() async {
     if (!_dirty) return;
     _dirty = false;
     try {
       final payload = jsonEncode(<String, dynamic>{
-        'total': _totalSeconds,
-        'daily': _daily,
         'history': _history.map((e) => e.toJson()).toList(growable: false),
       });
       await _prefs.setString(_prefsKey, payload);
     } catch (e) {
       debugPrint('ListenStore flush failed: $e');
-    }
-  }
-
-  void _pruneDaily() {
-    if (_daily.length <= _maxDailyDays) return;
-    final keys = _daily.keys.toList()..sort();
-    final drop = keys.length - _maxDailyDays;
-    for (var i = 0; i < drop; i++) {
-      _daily.remove(keys[i]);
     }
   }
 
@@ -198,26 +172,7 @@ class ListenStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 播放进度前进时累计听歌时长（单位：秒，可带小数）。
-  void addSeconds(double seconds) {
-    if (seconds <= 0) return;
-    _subSecond += seconds;
-    final whole = _subSecond.floor();
-    if (whole <= 0) return;
-    _subSecond -= whole;
-    _totalSeconds += whole;
-    final key = dayKey(DateTime.now());
-    _daily[key] = (_daily[key] ?? 0) + whole;
-    _pruneDaily();
-    _scheduleFlush();
-    final now = DateTime.now();
-    if (now.difference(_lastNotify).inMilliseconds >= 3000) {
-      _lastNotify = now;
-      notifyListeners();
-    }
-  }
-
-  /// 清空历史听歌记录（不影响累计时长与足迹）。
+  /// 清空历史听歌记录。
   Future<void> clearHistory() async {
     if (_history.isEmpty) return;
     _history.clear();
@@ -225,97 +180,11 @@ class ListenStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /* ============================ 统计 ============================ */
+  /* ============================ 读取 ============================ */
 
-  int get totalSeconds => _totalSeconds;
-
-  List<ListenRecord> get history =>
-      List<ListenRecord>.unmodifiable(_history);
+  List<ListenRecord> get history => List<ListenRecord>.unmodifiable(_history);
 
   int get historyCount => _history.length;
-
-  /// 某一天的听歌秒数。
-  int secondsOn(DateTime day) => _daily[dayKey(day)] ?? 0;
-
-  int get todaySeconds => secondsOn(DateTime.now());
-
-  /// 本周（周一至今天）的听歌秒数。
-  int get weekSeconds {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monday = today.subtract(Duration(days: today.weekday - 1));
-    var sum = 0;
-    for (var d = monday; !d.isAfter(today); d = d.add(const Duration(days: 1))) {
-      sum += secondsOn(d);
-    }
-    return sum;
-  }
-
-  /// 本月的听歌秒数。
-  int get monthSeconds {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    var sum = 0;
-    for (var d = DateTime(now.year, now.month, 1);
-        !d.isAfter(today);
-        d = d.add(const Duration(days: 1))) {
-      sum += secondsOn(d);
-    }
-    return sum;
-  }
-
-  /// 最近 [days] 天里听过歌的天数。
-  int activeDaysIn(int days) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    var count = 0;
-    for (var i = 0; i < days; i++) {
-      if (secondsOn(today.subtract(Duration(days: i))) > 0) count++;
-    }
-    return count;
-  }
-
-  /// 连续听歌天数（从今天往前数；今天还没听时从昨天开始算，避免早上刚打开就断签）。
-  int get streakDays {
-    final now = DateTime.now();
-    var d = DateTime(now.year, now.month, now.day);
-    if (secondsOn(d) <= 0) d = d.subtract(const Duration(days: 1));
-    var count = 0;
-    while (secondsOn(d) > 0 && count < 3660) {
-      count++;
-      d = d.subtract(const Duration(days: 1));
-    }
-    return count;
-  }
-
-  /// 历史记录里出现最多的歌手（只统计有歌手名的记录）。
-  List<MapEntry<String, int>> topArtists({int limit = 3}) {
-    final counts = <String, int>{};
-    for (final r in _history) {
-      for (final name in r.artists.split(' / ')) {
-        final n = name.trim();
-        if (n.isEmpty || n == '未知歌手') continue;
-        counts[n] = (counts[n] ?? 0) + 1;
-      }
-    }
-    final list = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return list.take(limit).toList(growable: false);
-  }
-
-  /// 最常在哪个小时段听歌（0~23），没有记录时返回 -1。
-  int get peakHour {
-    if (_history.isEmpty) return -1;
-    final buckets = List<int>.filled(24, 0);
-    for (final r in _history) {
-      buckets[r.playedAt.hour]++;
-    }
-    var best = 0;
-    for (var i = 1; i < 24; i++) {
-      if (buckets[i] > buckets[best]) best = i;
-    }
-    return best;
-  }
 
   @override
   void dispose() {
