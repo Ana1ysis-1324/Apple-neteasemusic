@@ -494,6 +494,16 @@ v1.0.9 起播放页的尺寸与位置直接按 MeiloX 源码常量（`AppleMusic
 - **Dart 桥接**：`lib/player/app_volume.dart` 的 `AppVolumeBridge` 封装通道（`isSupported` 仅 Windows 为真）；`PlayerController` 暴露 `appVolumeSupported`、`appVolume` 与 `volumeListenable`（界面监听它），`setAppVolume(double)` 立即更新界面并写入系统；仅 Windows 在构造时启动 600ms 定时轮询 `_pollAppVolume`，若系统侧音量与本地相差超过 0.005 则同步回界面，从而实现应用内与 Windows 音量合成器的双向同步。
 - **UI**：宽屏播放页控制区下方新增 `_AppVolumeRow`（喇叭图标随音量变化 + `Slider` 滑块 + 百分比，仅 Windows 显示，Android 等平台不显示）；设置 → 播放 分组新增 Windows 专属「应用音量」行 `_SettingVolumeRow`（标题 + 百分比 + 说明「与 Windows 音量合成器中的本应用音量保持同步」+ 滑块）。`SndVol.exe`（音量合成器）里拖动本应用滑条，应用内滑条约 0.6 秒内跟随；应用内拖动，系统合成器即时变化。
 
+### 6.12 已下载 / 本地音乐与个人资料页（v1.7.4）
+
+- **媒体库分段扩展**：`library_page.dart` 的 `_PlaylistSegmentBar` 从两段扩展为「创建的歌单 / 收藏的歌单 / 已下载」三段，新增 `downloadedCount`（`store.downloadCount + store.localCount`）；已下载段直接渲染 `buildOfflineMusicSliver(...)`（`pages/downloaded_music.dart`），不再受歌单加载状态影响。未登录视图在登录按钮下方增加「已下载音乐」卡片，可进入独立页 `OfflineMusicPage`（同样支持添加本地音乐与长按管理）。
+- **本地音乐存储**：`AudioStore` 新增 `local_music/` 目录与 `local_index.json` 索引；导入的本地音乐使用负数歌曲 ID（`_localIdBase = -1000`，`_nextLocalId()` 递减），`AudioEntry.local = true`、`quality = 'local'`。`addLocalMusic` 先把流写入 `<id>.<ext>.part` 再原子重命名，随后 `readLocalAudioMeta` 解析标签（ID3v2.2/2.3/2.4 的 TIT2/TPE1/TALB/TLEN、FLAC STREAMINFO + VORBIS_COMMENT、WAV fmt/data、MP4 moov/mvhd），缺省用 `splitLocalFileName` 按「歌手 - 歌名」拆分，歌手为空时记为「本地音乐」。`init()` 额外执行 `_cleanupLocalOrphans()` 删除未被索引引用的音频文件；`_cleanupPartFiles` 覆盖 `local_music/`。
+- **长按管理**：长按 `_OfflineTile` 打开 `_OfflineActionSheet`（移出已下载列表 / 删除本地文件）。`removeFromOfflineList`：本地导入仅删除应用内副本并移出列表；离线下载在 `cacheDisabled == false` 时改名为缓存条目（`_cache`）并 `_trimCache`，否则删除；`deleteOfflineEntry` 删除对应目录中的文件并同步三个索引。所有路径都 `notifyListeners()` 让列表即时刷新。播放页「更多操作」对本地歌曲做了隔离：隐藏「下载」行、拦截添加到歌单与下载、分享仅复制歌曲信息、信息弹层标注「本地导入（离线可播）」与「歌曲 ID：本地音乐」。
+- **本地播放**：`AudioStore.localSource` 依次查 `_locals → _downloads → _cache`，返回 `source: 'local'` 的 `file://` 地址，`PlayerController` 因此跳过 `resolveTrack`、不附带网易云请求头；`findLocal`/`recordPlay` 均优先本地导入条目。`PlayerController` 对 `song.id <= 0` 不请求歌词、不收藏红心（提示「本地音乐暂不支持收藏到「喜欢的音乐」」）。
+- **本地听歌统计 `ListenStore`（`lib/audio/listen_store.dart`）**：`ChangeNotifier`，`SharedPreferences` 键 `listen_stats_v1` 保存 `{total, daily: {'yyyy-MM-dd': 秒}, history: [...]}`；`recordListen(Song)` 在切歌时写入历史（同曲 30 秒内不重复，队首插入，最多 500 条）；`addSeconds` 由 `PlayerController._onPosition` 在播放中按真实进度差累加（单次增量 ≤ 3 秒才计入，避免拖动进度条 / 跳转污染统计），`_totalSeconds` 与当天 `_daily` 同步累加，3 秒内最多通知一次界面；4 秒防抖落盘，应用切到后台（`paused / inactive / detached`）与 `dispose` 时立即 `flush`。对外提供 `totalSeconds / todaySeconds / weekSeconds / monthSeconds / streakDays / peakHour / secondsOn(DateTime) / activeDaysIn(n) / topArtists(...) / history` 与 `clearHistory()`。`AppScope` 注入 `listenStore`，`main()` 在 `runApp` 前 `init()`。
+- **个人资料页（`pages/profile_page.dart`）**：入口为首页 `MeiloXProfilePill.onProfileTap`、媒体库账号行与设置页账号行（`settings_page.dart` 的 `_accountRow` 增加 `onTap`，点击头像 / 文字区域进入，右侧「退出登录 / 去登录」按钮独立响应）；未登录时先弹出登录弹层，登录成功后再进入。页面用 `ListenableBuilder(listenable: listen)` 监听统计变化，`RefreshIndicator` 下拉刷新时 `invalidateUserCaches(uid)` 清掉资料与排行缓存重新请求。`UserDetail` 来自明文 `GET /api/v1/user/detail/{uid}`（`_memo` 2 分钟）；`UserRecordItem` 列表来自 `weapi /weapi/v1/play/record`（`uid` + `type`：1 一周、0 所有时间），失败回退 `eapi /api/v1/play/record`，均失败抛 `ApiException` 由界面展示提示与重试。
+- **页面模块**：红色渐变头卡（`_heroCard`：头像、昵称、Lv 徽章、VIP 徽章、签名、关注 / 粉丝 / 歌单 / 动态四项）、`_infoCard`（ID 点击复制、网易云累计听歌、加入天数、会员状态）、`_listenDurationCard`（累计时长 + 今日 / 本周）、`_footprintCard`（`_FootprintGrid` 7×13 天热力图，按当日秒数分 4 档，附近 30 天活跃天数 / 连续天数 / 最常听歌手 / 常听时段）、`_rankCard`（一周 / 所有时间切换 + 前 10 条排行，点击 `player.playQueue` 播放）、`_historyCard`（最近 6 条 + 「查看全部」进入 `ListenHistoryPage`，按天分组、相对时间显示、支持确认清空）。所有区块限宽 760dp 居中，与设置页一致。
+
 ## 7. 图标与启动页
 
 - 应用图标使用用户提供的 432×432 白底黑色双音符图，按 Android 自适应图标规范拆层：
@@ -587,9 +597,9 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - `flutter analyze`：静态检查，目前仅剩 info 级提示；
 - **Golden 渲染测试**：用 400×890 逻辑分辨率（3x 输出 1200×2670）把关键页面渲染为 PNG 逐张检查：首页（顶部 / 滚动后 / 滚到底）、发现、媒体库、设置、歌曲列表、歌单详情，重点确认顶部玻璃随滚动透出下方封面 / 卡片的模糊色彩、底部导航胶囊 / 搜索圆钮 / 迷你播放器透出内容、标题无重叠。中文字体从系统 Noto Sans CJK 提取 `.ttc` 注入 `FontLoader`；测试内起本地 HTTPS 图片服务提供彩色封面（`HttpOverrides` 信任自签证书），截图脚本不随仓库提交；
-- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.3` / `versionCode 35`（分包 1035 / 2035）、最低 API 24、目标 API 36，以及自适应图标三层均已打包；v1.7.3 另确认 APK 内 `lib/arm64-v8a` 与 `lib/armeabi-v7a` 均包含 `libusb_audio.so` 与 `libusb1_0.so`，`llvm-nm` 确认 `JNI_OnLoad` 与 libusb 公共符号导出；
+- **APK 校验**：`apksigner verify --print-certs` 确认签名链完整，`aapt2 dump badging` 确认包名、版本号 `1.7.4` / `versionCode 36`（分包 1036 / 2036）、最低 API 24、目标 API 36，以及自适应图标三层均已打包；v1.7.3 另确认 APK 内 `lib/arm64-v8a` 与 `lib/armeabi-v7a` 均包含 `libusb_audio.so` 与 `libusb1_0.so`，`llvm-nm` 确认 `JNI_OnLoad` 与 libusb 公共符号导出；v1.7.4 额外确认 `file_picker` 插件已随包注册（Android `FilePickerPlugin`、Windows `file_picker_plugin.dll` 在包内）；
 - **Windows 独占引擎独立实测**：单独编译 `win_exclusive_audio.cpp` 的测试程序（生成 3 秒 440Hz WAV，经 NVIDIA HDMI 端点独占输出）：48kHz/16bit `bitPerfect=true` 播放、暂停/继续、`seek(2000)`、播完 `completed`（positionMs=3000）全部通过；44.1kHz 源自动回退 48kHz 重采样（`resampled=true`）；对拒绝独占的 USB 游戏耳机返回 `no_compatible_output_format` 走 Dart 回退。
-- **iOS 验证**：GitHub Actions workflow `Build iOS (unsigned IPA)` 编译通过并产出 `apple_music_netease-v1.7.3-ios-unsigned.ipa`（未签名，需自行重签）。
+- **iOS 验证**：GitHub Actions workflow `Build iOS (unsigned IPA)` 编译通过并产出 `apple_music_netease-v1.7.4-ios-unsigned.ipa`（未签名，需自行重签）。
 - **沙箱无法覆盖的部分**：Android 真机安装与播放、Android 真机 USB 小尾巴协议、iPhone 真机 USB DAC 采样率切换、WebView 网页登录端到端、短信验证码收码、VIP 歌曲播放——这些依赖真实设备与账号，需要用户自行验证。
 
 ---
@@ -598,6 +608,7 @@ $BT/aapt2 dump badging build/app/outputs/flutter-apk/app-release.apk
 
 - 网易云非公开接口随时可能调整或加强风控，协议层集中在 `api/` 内，方便单独适配；
 - VIP / 版权受限歌曲取决于账号权益，客户端不做绕过；备用 Meting 解析默认使用公共实例，稳定性不可控，建议自建；
+- v1.7.4：听歌时长 / 听歌足迹 / 历史听歌记录为本应用本地统计（`SharedPreferences`），不等同于网易云账号数据；听歌排行依赖 `/weapi/v1/play/record`，账号关闭公开听歌排行时只显示提示；本地导入音乐使用负数 ID 与在线歌曲隔离，不支持红心、歌词、添加歌单与下载；本地导入的文件通过 `file_picker` 选择后复制到应用私有目录，长按「移出已下载列表」只删除应用内副本；
 - v1.7.3：三端外接独占输出（实验性）——Android USB 独占完成了原生编译与打包，但缺少真实小尾巴 / DAC 的协议实测；Windows WASAPI 独占已在本机真实输出端点上实测（见 §9），但部分 USB 耳机 / 声卡驱动不开放独占模式，Media Foundation 不支持 OGG 等格式且不附加在线音源请求头，这些情况都会自动回退系统播放器；iOS 受系统限制无法真正独占，仅提供 USB 外接输出优化（采样率匹配 + 缩短缓冲 + 非混音），且未在真机 + 小尾巴上实测；独占期间智能过渡与均衡器不生效；
 - 桌面端（v1.3.0）：Windows 已接入 `just_audio_media_kit`（libmpv）音频后端、WebView2 网页登录与手机号验证码备选登录，窗口与界面按平板横屏比例适配；系统媒体控制（`audio_service`）与系统均衡器（`AndroidEqualizer`）仅 Android 生效；Linux / macOS 仅完成 Dart 层适配，未构建验证；
 - v1.4.0：首页「每日歌单」依赖登录后的 weapi `/api/v1/discovery/recommend/resource`，接口受限时会静默隐藏该分区；发现页分类歌单依赖 eapi `/api/playlist/list`，受限时该分类显示空态；推荐播客直接用节目 `mainSong` 的歌曲 id 解析播放地址，极少数节目若不可播放会走备用解析 / 失败提示；

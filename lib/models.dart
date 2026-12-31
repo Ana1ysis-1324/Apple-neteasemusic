@@ -274,6 +274,115 @@ class PlaylistDetail {
   const PlaylistDetail({required this.playlist, required this.tracks});
 }
 
+/// 用户详细资料（`/api/v1/user/detail/{uid}`），用于个人资料页。
+class UserDetail {
+  final int userId;
+  final String nickname;
+  final String avatarUrl;
+  final String signature;
+  final String backgroundUrl;
+  final int gender;
+  final int vipType;
+  final int level;
+  final int listenSongs;
+  final int follows;
+  final int followeds;
+  final int eventCount;
+  final int playlistCount;
+  final int createDays;
+  final int createTime;
+  final int userPointBalance;
+
+  const UserDetail({
+    required this.userId,
+    required this.nickname,
+    required this.avatarUrl,
+    this.signature = '',
+    this.backgroundUrl = '',
+    this.gender = 0,
+    this.vipType = 0,
+    this.level = 0,
+    this.listenSongs = 0,
+    this.follows = 0,
+    this.followeds = 0,
+    this.eventCount = 0,
+    this.playlistCount = 0,
+    this.createDays = 0,
+    this.createTime = 0,
+    this.userPointBalance = 0,
+  });
+
+  /// 账号等级文案。
+  String get levelLabel => level > 0 ? 'Lv.$level' : '';
+
+  /// 是否 VIP（vipType 为 0 表示非会员）。
+  bool get isVip => vipType > 0;
+
+  /// 注册天数：优先取接口的 `createDays`，否则按 `createTime` 推算。
+  int get joinedDays {
+    if (createDays > 0) return createDays;
+    if (createTime > 0) {
+      return DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(createTime)).inDays;
+    }
+    return 0;
+  }
+
+  factory UserDetail.fromJson(Map<String, dynamic> j) {
+    final p = j['profile'] is Map
+        ? Map<String, dynamic>.from(j['profile'] as Map)
+        : <String, dynamic>{};
+    final point = j['userPoint'] is Map
+        ? Map<String, dynamic>.from(j['userPoint'] as Map)
+        : <String, dynamic>{};
+    return UserDetail(
+      userId: (p['userId'] as num?)?.toInt() ?? 0,
+      nickname: (p['nickname'] ?? '').toString(),
+      avatarUrl: fixPic((p['avatarUrl'] ?? '').toString()),
+      signature: (p['signature'] ?? '').toString().trim(),
+      backgroundUrl: fixPic((p['backgroundUrl'] ?? '').toString()),
+      gender: (p['gender'] as num?)?.toInt() ?? 0,
+      vipType: (p['vipType'] as num?)?.toInt() ?? 0,
+      level: (j['level'] as num?)?.toInt() ?? 0,
+      listenSongs: (j['listenSongs'] as num?)?.toInt() ?? 0,
+      follows: (p['follows'] as num?)?.toInt() ?? 0,
+      followeds: (p['followeds'] as num?)?.toInt() ?? 0,
+      eventCount: (p['eventCount'] as num?)?.toInt() ?? 0,
+      playlistCount: (p['playlistCount'] as num?)?.toInt() ?? 0,
+      createDays: (j['createDays'] as num?)?.toInt() ?? 0,
+      createTime:
+          (j['createTime'] as num?)?.toInt() ??
+          (p['createTime'] as num?)?.toInt() ??
+          0,
+      userPointBalance: (point['balance'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// 听歌排行条目（`/api/v1/play/record` 的 `weekData` / `allData`）。
+class UserRecordItem {
+  final Song song;
+  final int playCount;
+  final int score;
+
+  const UserRecordItem({
+    required this.song,
+    this.playCount = 0,
+    this.score = 0,
+  });
+
+  factory UserRecordItem.fromJson(Map<String, dynamic> j) {
+    final raw = j['song'];
+    final song = raw is Map
+        ? Song.fromJson(Map<String, dynamic>.from(raw))
+        : Song.fromJson(j);
+    return UserRecordItem(
+      song: song,
+      playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+      score: (j['score'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class AlbumDetail {
   final int id;
   final String name;

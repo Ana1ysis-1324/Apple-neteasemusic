@@ -15,7 +15,7 @@ import 'album_page.dart';
 import 'artist_page.dart';
 import 'login_sheet.dart';
 import 'playlist_page.dart';
-import 'settings_page.dart';
+import 'profile_page.dart';
 import 'songs_page.dart';
 
 /// MeiloX 风格首页：大标题 + 问候语 + 推荐大卡 + 三行歌曲分页 + 歌单卡片。
@@ -232,9 +232,18 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _openSettings() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+  /// 点击右上角账号头像：未登录先登录，已登录进入个人资料页。
+  Future<void> _openProfile() async {
+    var api = _api;
+    if (api == null || !api.isLoggedIn) {
+      await _showLogin();
+      if (!mounted) return;
+      api = _api;
+    }
+    if (api == null || !api.isLoggedIn || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfilePage()),
+    );
   }
 
   void _onSourceTap() {
@@ -508,7 +517,7 @@ class _HomePageState extends State<HomePage> {
                 if (!usesTabletWide(context))
                   MeiloXProfilePill(
                     onSourceTap: _onSourceTap,
-                    onProfileTap: _openSettings,
+                    onProfileTap: _openProfile,
                   ),
               ],
             ),

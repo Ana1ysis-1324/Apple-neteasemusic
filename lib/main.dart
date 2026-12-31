@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api/netease_client.dart';
 import 'app_scope.dart';
 import 'audio/audio_store.dart';
+import 'audio/listen_store.dart';
 import 'pages/root_shell.dart';
 import 'perf_mode.dart';
 import 'player/media_session.dart';
@@ -67,6 +68,9 @@ Future<void> main() async {
   final api = NetEaseClient(prefs);
   final store = AudioStore(prefs, api);
   await store.init();
+  // 本地听歌统计（听歌时长 / 听歌足迹 / 历史听歌记录），由播放器在播放时累计。
+  final listenStore = ListenStore(prefs);
+  await listenStore.init();
   store.onToast = (msg) {
     final m = rootMessengerKey.currentState;
     if (m == null) return;
@@ -75,7 +79,7 @@ Future<void> main() async {
       SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
     );
   };
-  final player = PlayerController(api, store);
+  final player = PlayerController(api, store, listenStore: listenStore);
   // 系统媒体控制（通知栏 / 锁屏 / 控制中心媒体面板 / 耳机与蓝牙按键）。
   // 初始化失败不影响应用本身播放，仅少掉系统控制入口。
   try {
@@ -109,7 +113,9 @@ Future<void> main() async {
       await api.refreshProfile();
     } catch (_) {}
   }());
-  runApp(AmApp(api: api, player: player, store: store));
+  runApp(
+    AmApp(api: api, player: player, store: store, listenStore: listenStore),
+  );
 }
 
 class AmApp extends StatefulWidget {
@@ -118,11 +124,13 @@ class AmApp extends StatefulWidget {
     required this.api,
     required this.player,
     required this.store,
+    required this.listenStore,
   });
 
   final NetEaseClient api;
   final PlayerController player;
   final AudioStore store;
+  final ListenStore listenStore;
 
   @override
   State<AmApp> createState() => _AmAppState();
@@ -162,6 +170,16 @@ class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
     );
   }
 
+  /// 切到后台 / 退出前把听歌统计立即落盘，避免 4 秒防抖窗口内丢数据。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      unawaited(widget.listenStore.flush());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -186,6 +204,7 @@ class _AmAppState extends State<AmApp> with WidgetsBindingObserver {
           api: widget.api,
           player: widget.player,
           store: widget.store,
+          listenStore: widget.listenStore,
           child: MediaQuery.withClampedTextScaling(
             minScaleFactor: 0.9,
             maxScaleFactor: 1.2,

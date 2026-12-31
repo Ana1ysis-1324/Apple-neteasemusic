@@ -15,6 +15,7 @@ import '../widgets/meilox_ui.dart';
 import '../widgets/quality_sheet.dart';
 import 'equalizer_page.dart';
 import 'login_sheet.dart';
+import 'profile_page.dart';
 
 /// MeiloX 风格的设置页：分组卡片列表（账号 / 音源 / 关于）。
 class SettingsPage extends StatefulWidget {
@@ -323,6 +324,20 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok == true && mounted) showToast(context, '登录成功');
   }
 
+  /// 点击账号头像 / 昵称区域：已登录进入个人资料页，未登录先登录。
+  Future<void> _openProfile() async {
+    var api = AppScope.of(context).api;
+    if (!api.isLoggedIn) {
+      await _login();
+      if (!mounted) return;
+      api = AppScope.of(context).api;
+    }
+    if (!api.isLoggedIn || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfilePage()),
+    );
+  }
+
   Future<void> _logout() async {
     final api = AppScope.of(context).api;
     final sure = await showDialog<bool>(
@@ -390,7 +405,8 @@ class _SettingsPageState extends State<SettingsPage> {
                               ? _accountRow(
                                   avatar: api.profile?.avatarUrl ?? '',
                                   title: api.profile?.nickname ?? '已登录',
-                                  subtitle: '网易云音乐账号',
+                                  subtitle: '网易云音乐账号 · 点击查看个人资料',
+                                  onTap: _openProfile,
                                   trailing: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: _logout,
@@ -914,52 +930,66 @@ class _SettingsPageState extends State<SettingsPage> {
     IconData? icon,
     required String title,
     required String subtitle,
+    VoidCallback? onTap,
     required Widget trailing,
   }) {
+    final body = Row(
+      children: [
+        ClipOval(
+          child: avatar != null && avatar.isNotEmpty
+              ? NetImage(
+                  url: avatar,
+                  width: 44,
+                  height: 44,
+                  requestSize: 160,
+                  placeholderIconSize: 18,
+                )
+              : Container(
+                  width: 44,
+                  height: 44,
+                  color: mFill,
+                  alignment: Alignment.center,
+                  child: Icon(
+                    icon ?? Icons.person_rounded,
+                    size: 24,
+                    color: mText2,
+                  ),
+                ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: mText,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(subtitle, style: TextStyle(fontSize: 12.5, color: mText2)),
+            ],
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(
         children: [
-          ClipOval(
-            child: avatar != null && avatar.isNotEmpty
-                ? NetImage(
-                    url: avatar,
-                    width: 44,
-                    height: 44,
-                    requestSize: 160,
-                    placeholderIconSize: 18,
-                  )
-                : Container(
-                    width: 44,
-                    height: 44,
-                    color: mFill,
-                    alignment: Alignment.center,
-                    child: Icon(
-                      icon ?? Icons.person_rounded,
-                      size: 24,
-                      color: mText2,
-                    ),
-                  ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    color: mText,
+            child: onTap == null
+                ? body
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: body,
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(fontSize: 12.5, color: mText2)),
-              ],
-            ),
           ),
           trailing,
         ],

@@ -7,12 +7,13 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/meilox_ui.dart';
+import 'downloaded_music.dart';
 import 'login_sheet.dart';
 import 'playlist_page.dart';
-import 'settings_page.dart';
+import 'profile_page.dart';
 import 'songs_page.dart';
 
-/// MeiloX 风格「媒体库」页：账号信息 + 每日推荐 / 歌单列表。
+/// MeiloX 风格「媒体库」页：账号信息 + 每日推荐 / 歌单列表 / 已下载音乐。
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
 
@@ -28,7 +29,7 @@ class _LibraryPageState extends State<LibraryPage> {
   String? _error;
   bool _dailyBusy = false;
 
-  /// 歌单分块当前选中项：0 = 创建的歌单，1 = 收藏的歌单。
+  /// 歌单分块当前选中项：0 = 创建的歌单，1 = 收藏的歌单，2 = 已下载音乐。
   int _segment = 0;
   final ScrollController _scroll = ScrollController();
   final GlobalKey _playlistKey = GlobalKey();
@@ -109,9 +110,17 @@ class _LibraryPageState extends State<LibraryPage> {
     if (ok == true && mounted) showToast(context, '登录成功');
   }
 
-  void _openSettings() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+  /// 点击头像 / 账号行：已登录进入个人资料页，未登录先登录。
+  Future<void> _openProfile() async {
+    final api = _api;
+    if (api == null || !api.isLoggedIn) {
+      await _openLogin();
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfilePage()),
+    );
   }
 
   Future<void> _openDaily() async {
@@ -212,7 +221,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 showToast(context, '当前音源：网易云音乐');
               }
             },
-            onProfileTap: _openSettings,
+            onProfileTap: _openProfile,
           ),
       ],
     );
@@ -269,6 +278,71 @@ class _LibraryPageState extends State<LibraryPage> {
                     icon: Icons.language_rounded,
                     onTap: _openLogin,
                   ),
+                  const SizedBox(height: 28),
+                  // 未登录也能管理本地导入与已下载的音乐。
+                  ListenableBuilder(
+                    listenable: AppScope.of(context).store,
+                    builder: (context, _) {
+                      final store = AppScope.of(context).store;
+                      final n = store.downloadCount + store.localCount;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const OfflineMusicPage(),
+                          ),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: mCard,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.download_done_rounded,
+                                color: mAccent,
+                                size: 24,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '已下载音乐',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: mText,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      n > 0 ? '共 $n 首，可离线播放或添加本地音乐' : '添加本地音乐，离线也能听',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: mText2,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: mText3,
+                                size: 24,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -283,6 +357,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final cols = w >= 960 ? 4 : (w >= 640 ? 3 : 2);
     final created = _playlists.where((p) => !_isCollected(p)).toList();
     final collected = _playlists.where(_isCollected).toList();
+    final scope = AppScope.of(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: RefreshIndicator(
@@ -301,7 +376,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _openSettings,
+                  onTap: _openProfile,
                   child: Row(
                     children: [
                       ClipOval(
@@ -377,7 +452,33 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
             ),
-            if (_loading && _playlists.isEmpty)
+            SliverToBoxAdapter(
+              child: KeyedSubtree(
+                key: _playlistKey,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                  child: ListenableBuilder(
+                    listenable: scope.store,
+                    builder: (context, _) => _PlaylistSegmentBar(
+                      index: _segment,
+                      createdCount: created.length,
+                      collectedCount: collected.length,
+                      downloadedCount:
+                          scope.store.downloadCount + scope.store.localCount,
+                      onChanged: (i) => setState(() => _segment = i),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_segment == 2)
+              buildOfflineMusicSliver(
+                context: context,
+                store: scope.store,
+                player: scope.player,
+                showTitle: false,
+              )
+            else if (_loading && _playlists.isEmpty)
               const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
@@ -400,31 +501,15 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                 ),
               )
-            else ...[
-              SliverToBoxAdapter(
-                child: KeyedSubtree(
-                  key: _playlistKey,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-                    child: _PlaylistSegmentBar(
-                      index: _segment,
-                      createdCount: created.length,
-                      collectedCount: collected.length,
-                      onChanged: (i) => setState(() => _segment = i),
-                    ),
-                  ),
-                ),
-              ),
-              if (_segment == 0)
-                if (created.isEmpty)
-                  _emptyHint('还没有创建的歌单', '在网易云音乐里新建歌单后会显示在这里')
-                else
-                  _playlistGrid(created, cols)
-              else if (collected.isEmpty)
-                _emptyHint('还没有收藏的歌单', '在网易云音乐里收藏歌单后会显示在这里')
+            else if (_segment == 0)
+              if (created.isEmpty)
+                _emptyHint('还没有创建的歌单', '在网易云音乐里新建歌单后会显示在这里')
               else
-                _playlistGrid(collected, cols),
-            ],
+                _playlistGrid(created, cols)
+            else if (collected.isEmpty)
+              _emptyHint('还没有收藏的歌单', '在网易云音乐里收藏歌单后会显示在这里')
+            else
+              _playlistGrid(collected, cols),
             SliverToBoxAdapter(
               child: SizedBox(height: MeiloX.bottomInset(context)),
             ),
@@ -499,12 +584,14 @@ class _PlaylistSegmentBar extends StatelessWidget {
     required this.index,
     required this.createdCount,
     required this.collectedCount,
+    required this.downloadedCount,
     required this.onChanged,
   });
 
   final int index;
   final int createdCount;
   final int collectedCount;
+  final int downloadedCount;
   final ValueChanged<int> onChanged;
 
   @override
@@ -533,6 +620,14 @@ class _PlaylistSegmentBar extends StatelessWidget {
               title: '收藏的歌单',
               count: collectedCount,
               onTap: () => onChanged(1),
+            ),
+          ),
+          Expanded(
+            child: _tab(
+              selected: index == 2,
+              title: '已下载',
+              count: downloadedCount,
+              onTap: () => onChanged(2),
             ),
           ),
         ],
@@ -575,7 +670,7 @@ class _PlaylistSegmentBar extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: selected ? mText : mText2,
                 ),

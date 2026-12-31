@@ -1257,6 +1257,71 @@ class NetEaseClient extends ChangeNotifier {
     });
   }
 
+  /// 用户详细资料：昵称、头像、等级、累计听歌数、关注 / 粉丝数、加入天数等。
+  Future<UserDetail> userDetail(int uid) {
+    return _memo('userdetail:$uid', const Duration(minutes: 2), () async {
+      final j = await smartGet(
+        '/api/v1/user/detail/$uid',
+        <String, dynamic>{},
+        (x) => x['profile'] is Map,
+      );
+      if (j['profile'] is! Map) {
+        throw ApiException(
+          (j['message'] ?? j['msg'] ?? '获取用户资料失败').toString(),
+        );
+      }
+      return UserDetail.fromJson(j);
+    });
+  }
+
+  /// 听歌排行：`type = 1` 最近一周，`type = 0` 所有时间。
+  ///
+  /// 网页端使用 weapi 的 `/weapi/v1/play/record`，未公开或未登录时返回错误；
+  /// 失败后再尝试 eapi 通道。
+  Future<List<UserRecordItem>> userRecord(int uid, {int type = 1}) {
+    return _memo('userrecord:$uid:$type', const Duration(minutes: 2), () async {
+      bool ok(Map<String, dynamic>? m) =>
+          m != null && (m['weekData'] is List || m['allData'] is List);
+      Map<String, dynamic>? j;
+      try {
+        j = await weapiRequest('/weapi/v1/play/record', {
+          'uid': uid,
+          'type': type,
+        });
+      } catch (_) {}
+      if (!ok(j)) {
+        try {
+          final e = await eapiRequest('/api/v1/play/record', {
+            'uid': uid,
+            'type': type,
+          });
+          if (ok(e)) j = e;
+        } catch (_) {}
+      }
+      if (!ok(j)) {
+        final msg = (j?['message'] ?? j?['msg'] ?? '').toString();
+        throw ApiException(msg.isEmpty ? '获取听歌排行失败' : msg);
+      }
+      final m = j!;
+      final raw = type == 1
+          ? (m['weekData'] ?? m['allData'])
+          : (m['allData'] ?? m['weekData']);
+      if (raw is! List) return <UserRecordItem>[];
+      return raw
+          .whereType<Map>()
+          .map((e) => UserRecordItem.fromJson(Map<String, dynamic>.from(e)))
+          .where((e) => e.song.id > 0)
+          .toList();
+    });
+  }
+
+  /// 清掉某个用户的资料 / 听歌排行缓存（个人资料页下拉刷新时使用）。
+  void invalidateUserCaches(int uid) {
+    _mem.removeWhere(
+      (k, _) => k == 'userdetail:$uid' || k.startsWith('userrecord:$uid:'),
+    );
+  }
+
   /// 红心 / 取消红心歌曲。
   ///
   /// 网页端正确接口是 `/api/radio/like`（weapi，参数 `alg` / `trackId` /

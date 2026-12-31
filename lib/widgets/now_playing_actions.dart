@@ -100,6 +100,11 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
   /* ---------------------------- 添加到歌单 ---------------------------- */
 
   Future<void> _addToPlaylist() async {
+    if (widget.song.id <= 0) {
+      Navigator.of(context).pop();
+      _toast('本地音乐暂不支持添加到歌单');
+      return;
+    }
     final api = widget.api;
     if (!api.isLoggedIn) {
       Navigator.of(context).pop();
@@ -137,6 +142,10 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
   Future<void> _onDownloadTap() async {
     final store = widget.store;
     final song = widget.song;
+    if (song.id <= 0) {
+      _toast('本地音乐已保存在设备中，无需下载');
+      return;
+    }
     if (store.isDownloaded(song.id)) {
       final sure = await _confirm(
         '删除下载',
@@ -172,6 +181,15 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
 
   Future<void> _share() async {
     final s = widget.song;
+    if (s.id <= 0) {
+      await Clipboard.setData(
+        ClipboardData(text: '《${s.name}》- ${s.artistsText}'),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _toast('已复制歌曲信息，可粘贴分享');
+      return;
+    }
     final link = 'https://music.163.com/song?id=${s.id}';
     await Clipboard.setData(
       ClipboardData(text: '《${s.name}》- ${s.artistsText} $link'),
@@ -185,7 +203,9 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
     final s = widget.song;
     final store = widget.store;
     final local = store.findLocal(s.id);
-    final status = store.isDownloaded(s.id)
+    final status = s.id <= 0
+        ? '本地导入（离线可播）'
+        : store.isDownloaded(s.id)
         ? '已下载（离线可播）'
         : (local != null ? '已缓存（离线可播）' : '未缓存（播放时自动缓存）');
     await showDialog<void>(
@@ -208,7 +228,7 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
                       ? '未知'
                       : fmtDuration(s.duration),
                 ),
-                _InfoRow('歌曲 ID', '${s.id}'),
+                _InfoRow('歌曲 ID', s.id <= 0 ? '本地音乐' : '${s.id}'),
                 _InfoRow('本地文件', status),
                 if (local != null) _InfoRow('占用空间', fmtBytes(local.sizeBytes)),
                 if (local != null && local.quality.isNotEmpty)
@@ -238,7 +258,9 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
     final song = widget.song;
     final sure = await _confirm(
       '删除本地文件',
-      '将删除《${song.name}》的本地下载 / 缓存文件，再次播放时会重新在线加载。',
+      song.id <= 0
+          ? '将删除应用内保存的《${song.name}》副本，设备上其他位置的原文件不受影响。'
+          : '将删除《${song.name}》的本地下载 / 缓存文件，再次播放时会重新在线加载。',
       '删除',
     );
     if (sure != true || !mounted) return;
@@ -267,6 +289,7 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
           builder: (context, _) {
             final player = widget.player;
             final store = widget.store;
+            final isLocalSong = song.id <= 0;
             final liked = player.isLiked(song.id);
             final downloaded = store.isDownloaded(song.id);
             final downloading = store.isDownloading(song.id);
@@ -344,15 +367,17 @@ class _MoreActionsSheetState extends State<_MoreActionsSheet> {
                             onTap: _openQueue,
                           ),
                           _rowDivider(),
-                          _ActionRow(
-                            icon: downloaded
-                                ? Icons.download_done_rounded
-                                : Icons.download_rounded,
-                            label: '下载',
-                            trailing: dlTrailing,
-                            onTap: _onDownloadTap,
-                          ),
-                          _rowDivider(),
+                          if (!isLocalSong) ...[
+                            _ActionRow(
+                              icon: downloaded
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_rounded,
+                              label: '下载',
+                              trailing: dlTrailing,
+                              onTap: _onDownloadTap,
+                            ),
+                            _rowDivider(),
+                          ],
                           _ActionRow(
                             icon: Icons.ios_share_rounded,
                             label: '分享',
